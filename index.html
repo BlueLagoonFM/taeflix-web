@@ -285,7 +285,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="TaeFlix">
 <meta name="referrer" content="no-referrer">
-<link rel="stylesheet" href="mobile.css?v=202612202307">
+<link rel="stylesheet" href="mobile.css?v=202612202328">
 </head>
 <body>
 <div id="ambient"></div>
@@ -306,7 +306,7 @@
 </div>
 
 <!-- TF-ACCOUNT START: master login + sync (owned by the account thread; server in server/) -->
-<script src="web-pre.js?v=202612202307"></script>
+<script src="web-pre.js?v=202612202328"></script>
 <script>
 /* ---------------- TaeFlix account: master login + sync ----------------
  * Loaded before the main app script (inlined into index.html between the TF-ACCOUNT markers).
@@ -468,6 +468,7 @@
       .tfgate .links{display:flex;justify-content:space-between;gap:10px;margin-top:16px;flex-wrap:wrap}
       .tfgate .links button{background:none;border:0;color:var(--accent2,#2dd4bf);cursor:pointer;font-size:14px;padding:4px 0}
       .tfgate .links button.off{color:var(--muted,#7f97a0)}
+      .tfgate a{color:var(--accent2,#2dd4bf)}
       .tfgate .err{color:#fb7185;font-size:14px;min-height:20px;margin-top:10px}`));
   }
   function showGate(mode){
@@ -475,41 +476,44 @@
     gateCss();
     document.querySelectorAll(".tfgate").forEach(n => n.remove());
     mode = mode || "signin";
-    const create = mode === "create";
+    const create = mode === "create", reset = mode === "reset";
     const login = h("input", { type: "email", autocomplete: "username", placeholder: "you@example.com", "aria-label": "Email" });
-    const pw = h("input", { type: "password", autocomplete: create ? "new-password" : "current-password", placeholder: create ? "At least 8 characters" : "Password", "aria-label": "Password" });
+    const pw = h("input", { type: "password", autocomplete: (create || reset) ? "new-password" : "current-password", placeholder: (create || reset) ? "At least 8 characters" : "Password", "aria-label": "Password" });
     const name = create ? h("input", { type: "text", placeholder: "Your name", "aria-label": "Name" }) : null;
-    const setup = create ? h("input", { type: "text", autocomplete: "off", placeholder: "8-character code from GitHub", "aria-label": "Setup code" }) : null;
+    const setup = (create || reset) ? h("input", { type: "text", autocomplete: "off", placeholder: "8-character code from GitHub", "aria-label": reset ? "Reset code" : "Setup code" }) : null;
     const rem = h("input", { type: "checkbox" }); rem.checked = localStorage.getItem("tf_accountRemember") !== "0";
     const err = h("div", { class: "err", role: "alert" });
-    const go = h("button", { class: "main", type: "submit", text: create ? "Create master account" : "Sign in" });
+    const label = create ? "Create master account" : reset ? "Set new password" : "Sign in";
+    const go = h("button", { class: "main", type: "submit", text: label });
     const form = h("form", { onsubmit: async e => {
-      e.preventDefault(); err.textContent = ""; go.disabled = true; go.textContent = create ? "Creating…" : "Signing in…";
+      e.preventDefault(); err.textContent = ""; go.disabled = true; go.textContent = create ? "Creating…" : reset ? "Saving…" : "Signing in…";
       try {
         const device = (window.taeflix ? "Mac app" : window.TF_TV ? "Fire TV" : "Web app") + " · " + (navigator.platform || "");
-        const data = await call(create ? "/api/signup" : "/api/login", { method: "POST", noSignout: true, body: { login: login.value.trim(), password: pw.value, name: name && name.value.trim(), setupCode: setup && setup.value.trim(), device } });
+        const data = await call(create ? "/api/signup" : reset ? "/api/reset" : "/api/login", { method: "POST", noSignout: true, body: { login: login.value.trim(), password: pw.value, name: name && name.value.trim(), setupCode: setup && setup.value.trim(), code: setup && setup.value.trim(), device } });
         rawRemove.call(localStorage, "tf_accountSkip");
         go.textContent = "Loading your profiles…";
         await afterSignIn(data, rem.checked);
-      } catch (ex){ err.textContent = /fetch|network/i.test(ex.message) ? "Can't reach the TaeFlix server. Check your internet." : ex.message; go.disabled = false; go.textContent = create ? "Create master account" : "Sign in"; }
+      } catch (ex){ err.textContent = /fetch|network/i.test(ex.message) ? "Can't reach the TaeFlix server. Check your internet." : ex.message; go.disabled = false; go.textContent = label; }
     } },
       create ? [h("label", { text: "Setup code" }), setup, h("label", { text: "Name" }), name] : null,
+      reset ? [h("p", {}, "On GitHub, open ", h("a", { href: "https://github.com/BlueLagoonFM/taeflix/actions/workflows/reset-master-password.yml", target: "_blank", rel: "noopener", text: "Reset master password" }), ", press “Run workflow”, then copy the code from the finished run's summary."), h("label", { text: "Reset code" }), setup] : null,
       h("label", { text: "Email" }), login,
-      h("label", { text: "Password" }), pw,
+      h("label", { text: reset ? "New password" : "Password" }), pw,
       h("label", { class: "rem" }, rem, h("span", { text: "Remember me on this device" })),
       go, err);
-    const createLink = h("button", { type: "button", style: { display: "none" }, text: create ? "I already have an account" : "Create the master account", onclick: () => showGate(create ? "signin" : "create") });
+    const createLink = h("button", { type: "button", style: { display: "none" }, text: (create || reset) ? "Back to sign in" : "Create the master account", onclick: () => showGate((create || reset) ? "signin" : "create") });
+    const forgot = (!create && !reset) ? h("button", { type: "button", text: "Forgot password?", onclick: () => showGate("reset") }) : null;
     const skip = h("button", { type: "button", class: "off", text: "Use without an account", onclick: () => { rawSet.call(localStorage, "tf_accountSkip", "1"); gate.remove(); } });
     const logo = document.querySelector("nav .logo svg");
     const gate = h("div", { class: "tfgate" }, h("div", { class: "tfcard" },
       logo ? logo.cloneNode(true) : null,
-      h("h1", { text: create ? "Create your TaeFlix account" : "Welcome to TaeFlix" }),
-      h("p", { text: create ? "This is the one master account for your household. Everyone gets their own profile and PIN after you sign in." : "Sign in with the master account. Then pick your profile." }),
-      form, h("div", { class: "links" }, createLink, skip)));
+      h("h1", { text: create ? "Create your TaeFlix account" : reset ? "Reset master password" : "Welcome to TaeFlix" }),
+      h("p", { text: create ? "This is the one master account for your household. Everyone gets their own profile and PIN after you sign in." : reset ? "This signs every device out. Sign back in with the new password." : "Sign in with the master account. Then pick your profile." }),
+      form, h("div", { class: "links" }, forgot, createLink, skip)));
     document.body.append(gate);
-    if (create) createLink.style.display = "";
+    if (create || reset) createLink.style.display = "";
     else call("/api/status", { noSignout: true }).then(s => { if (s.signupOpen) createLink.style.display = ""; }).catch(() => {});
-    setTimeout(() => (name || login).focus(), 50);
+    setTimeout(() => (setup || login).focus(), 50);
   }
 
   /* ---------- Account panel at the top of Settings ---------- */
@@ -568,7 +572,9 @@
     window.addEventListener("pagehide", () => { if (Object.keys(state.dirty).length) sync().catch(() => {}); });
   });
 
-  window.TFAccount = { api: API, get session(){ return session; }, sync, showGate, signOut: () => signedOut() };
+  // For a forgotten profile PIN: ask for the master password, then clear the PIN.
+  async function verifyMaster(password){ if (!session) return false; try { await call("/api/verify-password", { method: "POST", body: { password } }); return true; } catch (e) { toastSafe(e.message, 4000); return false; } }
+  window.TFAccount = { api: API, get session(){ return session; }, sync, showGate, verifyMaster, signOut: () => signedOut() };
 })();
 </script>
 <!-- TF-ACCOUNT END -->
@@ -678,13 +684,15 @@ function setAmbient(css){
 }
 function bgImg(u){ const s = safeUrl(u); return s ? `url("${s.replace(/"/g,'%22')}")` : ""; }
 // In-app text/PIN dialog (window.prompt doesn't exist in the Mac app)
-function ask(title, {password=false, placeholder="", value=""} = {}){
+const ASK_ALT = "\u0000alt";
+function ask(title, {password=false, numeric=false, placeholder="", value="", alt=""} = {}){
   return new Promise(resolve => {
-    const inp = el("input",{type:password?"password":"text",placeholder,value,autocomplete:"off",inputmode:password?"numeric":null,style:{width:"100%"}});
+    const inp = el("input",{type:password?"password":"text",placeholder,value,autocomplete:"off",inputmode:numeric?"numeric":null,style:{width:"100%"}});
     const done = v => { ov.remove(); resolve(v); };
     const ov = el("div",{class:"modal"}, el("div",{class:"panel",style:{width:"min(380px,90vw)"}},
       el("h2",{style:{marginTop:0},text:title}), inp,
-      el("div",{style:{display:"flex",gap:"8px",justifyContent:"flex-end",marginTop:"14px"}},
+      el("div",{style:{display:"flex",gap:"8px",justifyContent:"flex-end",alignItems:"center",marginTop:"14px"}},
+        alt ? el("button",{class:"btn ghost sm",style:{marginRight:"auto"},text:alt,onclick:()=>done(ASK_ALT)}) : null,
         el("button",{class:"btn ghost",text:"Cancel",onclick:()=>done(null)}), el("button",{class:"btn",text:"OK",onclick:()=>done(inp.value)}))));
     inp.addEventListener("keydown", e => { if (e.key==="Enter") done(inp.value); if (e.key==="Escape") done(null); });
     ov.addEventListener("click", e => { if (e.target === ov) done(null); });
@@ -2027,13 +2035,23 @@ function renderStats(){
 }
 
 /* ---------------- profiles ---------------- */
+async function forgotPin(p){
+  const acct = window.TFAccount;
+  if (!acct || typeof acct.verifyMaster !== "function") { toast("Sign in to your TaeFlix account first, then use Forgot PIN.", 4500); return false; }
+  const pw = await ask("Enter the master account password to remove this PIN", {password:true}); if (pw == null || pw === "") return false;
+  let ok = false; try{ ok = await acct.verifyMaster(pw); }catch(e){ toast("Couldn't check the password: " + e.message, 4500); return false; }
+  if (!ok) { toast("That isn't the master account password"); return false; }
+  delete p.pin; saveProfiles(); toast(`PIN removed from ${p.name}. Set a new one in Settings › Profiles.`, 4500);
+  return true;
+}
 function renderProfiles(){
   const wrap = el("div",{class:"whos"}, el("h1",{text:"Who's watching?"}));
   const grid = el("div",{class:"pgrid"});
   profiles.forEach(p => grid.append(el("button",{class:"pcard"+(p.id===activeProfile?" on":""),onclick:async()=>{
-    if (p.admin && p.pin && p.id !== activeProfile){
-      const pin = await ask(`PIN for ${p.name}`, {password:true}); if (pin == null) return;
-      if (await sha(pin) !== p.pin) return toast("Wrong PIN");
+    if (p.pin && p.id !== activeProfile){
+      const pin = await ask(`PIN for ${p.name}`, {password:true, numeric:true, alt:"Forgot PIN?"}); if (pin == null) return;
+      if (pin === ASK_ALT){ if (!await forgotPin(p)) return; }
+      else if (await sha(pin) !== p.pin) return toast("Wrong PIN");
     }
     switchProfile(p.id);
   }}, avatar(p, 96), el("div",{class:"pname",text:p.name + (p.admin ? " ★" : "")}))));
@@ -2054,7 +2072,7 @@ function profilesPanel(){
     box.append(el("div",{class:"addon",style:{flexWrap:"wrap"}}, av, can ? name : el("b",{text:p.name}), p.admin ? el("span",{class:"chip",text:"★ Owner"}) : null, can ? colors : null,
       el("div",{style:{flex:1}}),
       p.admin && isAdmin() ? el("button",{class:"btn ghost sm",text:p.pin?"Change PIN":"Set PIN",onclick:async()=>{
-        const pin = await ask("Owner PIN (4-8 digits, empty removes it)", {password:true}); if (pin == null) return;
+        const pin = await ask("Owner PIN (4-8 digits, empty removes it)", {password:true, numeric:true}); if (pin == null) return;
         if (pin === "") { delete p.pin; saveProfiles(); toast("PIN removed"); return render(); }
         if (!/^\d{4,8}$/.test(pin)) return toast("Use 4 to 8 digits");
         p.pin = await sha(pin); saveProfiles(); toast("PIN set. Family profiles can't switch to yours without it."); render();
@@ -2442,6 +2460,6 @@ if (window.taeflix && window.taeflix.updates) window.taeflix.updates.onAvailable
   render();
 })();
 </script>
-<script src="web.js?v=202612202307"></script>
+<script src="web.js?v=202612202328"></script>
 </body>
 </html>
