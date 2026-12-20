@@ -4,6 +4,7 @@
 "use strict";
 window.TF_WEB = true;
 window.TF_WEB_URL = location.origin + location.pathname;
+window.TF_PARTY_URL = window.TF_PARTY_URL || "https://taeflix-party.taeflix-47a755.workers.dev";
 (function(){
   const h = location.hash;
   const inv = h.match(/invite=([A-Za-z0-9_-]+)/) || location.search.match(/[?&]join=([A-Za-z0-9_-]+)/);

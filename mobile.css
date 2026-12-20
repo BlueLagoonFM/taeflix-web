@@ -111,6 +111,23 @@ html.touch input,html.touch select{font-size:16px}  /* stops iPhone zooming into
   .modal .panel{max-width:94vw}
   .toast,.updbar{bottom:calc(var(--tabbar) + var(--safe-b) + 12px);max-width:92vw;text-align:center}
   .anime-hero{padding:16px}
+
+  /* Lumen (default theme): dock becomes the bottom bar, phone-sized type, cheaper ambient blur */
+  html.tfweb[data-theme] nav{margin:0;border-radius:0;top:auto}
+  html.tfweb[data-theme=lumen] nav{background:rgba(18,21,29,.72);border-top:1px solid rgba(255,255,255,.07)}
+  html.tfweb[data-theme=lumen] nav button.active{color:#fff}
+  html.tfweb[data-theme=lumen] nav button.active svg{color:var(--accent2)}
+  html.tfweb[data-theme=lumen] h1{font-size:28px}
+  html.tfweb[data-theme=lumen] h2{font-size:19px;margin-top:24px}
+  html.tfweb[data-theme=lumen] .feat{min-height:min(440px,64vh);border-radius:24px}
+  html.tfweb[data-theme=lumen] .feat::after{background:linear-gradient(0deg,rgba(16,19,26,1) 0%,rgba(16,19,26,.72) 40%,rgba(16,19,26,.05) 78%)}
+  html.tfweb[data-theme=lumen] .feat-in{padding:min(200px,26vh) 18px 18px}
+  html.tfweb[data-theme=lumen] .feat-in h1{font-size:40px;line-height:.95;margin:4px 0 10px}
+  html.tfweb[data-theme=lumen] .hero h1{font-size:32px}
+  html.tfweb[data-theme=lumen] .hero::after{background:linear-gradient(0deg,rgba(16,19,26,1) 0%,rgba(16,19,26,.82) 55%,rgba(16,19,26,.45) 100%)}
+  html.tfweb[data-theme=lumen] .hero{border-radius:22px}
+  html.tfweb #ambient{inset:-6%;filter:blur(40px) saturate(1.2) brightness(.5)}
+  html.tfweb[data-theme=lumen] .panel{backdrop-filter:none;-webkit-backdrop-filter:none}
 }
 
 /* ============ player on phones / touch ============ */
