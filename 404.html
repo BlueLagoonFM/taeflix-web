@@ -285,7 +285,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="TaeFlix">
 <meta name="referrer" content="no-referrer">
-<link rel="stylesheet" href="mobile.css?v=202612202256">
+<link rel="stylesheet" href="mobile.css?v=202612202307">
 </head>
 <body>
 <div id="ambient"></div>
@@ -305,7 +305,273 @@
   <main id="main"></main>
 </div>
 
-<script src="web-pre.js?v=202612202256"></script>
+<!-- TF-ACCOUNT START: master login + sync (owned by the account thread; server in server/) -->
+<script src="web-pre.js?v=202612202307"></script>
+<script>
+/* ---------------- TaeFlix account: master login + sync ----------------
+ * Loaded before the main app script (inlined into index.html between the TF-ACCOUNT markers).
+ * - Opening screen is the master login. "Remember me" is on by default, so installed apps and the
+ *   web app stay signed in (sessions last a year and renew whenever the app is used).
+ * - After sign-in the app's normal profile picker (with PINs) appears.
+ * - Every tf_* setting (profiles, PINs, libraries, themes, stats, addons...) syncs through the
+ *   account server. The TorBox key is kept encrypted on the server; apps only get proxy links.
+ */
+(function(){
+  "use strict";
+  const API = (window.TF_ACCOUNT_URL || "https://taeflix-account.taeflix-47a755.workers.dev").replace(/\/+$/, "");
+  const LOCAL_ONLY = /^(activeProfile|picked|managed|sync.*|account.*|tmdb_ids|tmdb_franchises|partyServer)$/;
+  const MERGE_KEYS = /(_library|_stats|^profiles)$/;
+  const store = () => (localStorage.getItem("tf_accountRemember") === "0" ? sessionStorage : localStorage);
+  const rawSet = Storage.prototype.setItem, rawRemove = Storage.prototype.removeItem;
+
+  let session = null; try { session = JSON.parse(store().getItem("tf_accountSession")); } catch (e) {}
+  let state = { cursor: 0, dirty: {} }; try { state = Object.assign(state, JSON.parse(localStorage.getItem("tf_syncState")) || {}); } catch (e) {}
+  let applying = false, pushTimer = null, lastSync = 0, syncing = null;
+
+  const syncable = k => k && !LOCAL_ONLY.test(k);
+  const saveState = () => rawSet.call(localStorage, "tf_syncState", JSON.stringify(state));
+  function setLocal(k, v){ applying = true; try { v == null ? rawRemove.call(localStorage, "tf_" + k) : rawSet.call(localStorage, "tf_" + k, v); } finally { applying = false; } }
+
+  // Track every change the app makes to its settings so it can be pushed.
+  function track(key){
+    if (applying || !session || typeof key !== "string" || !key.startsWith("tf_")) return;
+    const k = key.slice(3); if (!syncable(k)) return;
+    state.dirty[k] = Date.now(); saveState();
+    clearTimeout(pushTimer); pushTimer = setTimeout(() => sync().catch(() => {}), 2500);
+  }
+  Storage.prototype.setItem = function(k, v){ rawSet.call(this, k, v); if (this === window.localStorage) track(k); };
+  Storage.prototype.removeItem = function(k){ rawRemove.call(this, k); if (this === window.localStorage) track(k); };
+
+  async function call(path, opts = {}){
+    const headers = { "Content-Type": "application/json" };
+    if (session && session.token) headers.Authorization = "Bearer " + session.token;
+    const r = await fetch(API + path, { method: opts.method || "GET", headers, body: opts.body ? JSON.stringify(opts.body) : undefined });
+    const data = await r.json().catch(() => ({}));
+    if (r.status === 401 && session && !opts.noSignout){ signedOut(data.error); }
+    if (!r.ok) throw new Error(data.error || ("HTTP " + r.status));
+    return data;
+  }
+  function saveSession(s, remember){
+    session = s;
+    rawSet.call(localStorage, "tf_accountRemember", remember === false ? "0" : "1");
+    rawRemove.call(localStorage, "tf_accountSession"); sessionStorage.removeItem("tf_accountSession");
+    if (s) rawSet.call(store(), "tf_accountSession", JSON.stringify(s));
+  }
+  function signedOut(msg){
+    saveSession(null); state = { cursor: 0, dirty: {} }; saveState();
+    if (msg) toastSafe(msg, 5000);
+    showGate();
+  }
+  const toastSafe = (m, ms) => { try { toast(m, ms); } catch (e) { console.log(m); } };
+
+  /* ---------- merge helpers for keys two devices may edit at once ---------- */
+  const stamp = it => Math.max(it && it.added || 0, it && it.listAt || 0, it && it.progress && it.progress.at || 0, ...Object.values(it && it.watched || {}).map(Number).filter(Boolean));
+  function mergeValue(k, localV, remoteV){
+    try {
+      if (k === "profiles"){ // union by id; this device's unsynced edits win, profiles added elsewhere are kept
+        const a = JSON.parse(localV) || [], b = JSON.parse(remoteV) || [];
+        const out = a.map(p => p); for (const p of b) if (!out.some(x => x.id === p.id)) out.push(p);
+        return JSON.stringify(out);
+      }
+      const a = JSON.parse(localV) || {}, b = JSON.parse(remoteV) || {};
+      if (/_library$/.test(k)){ const out = { ...b }; for (const [id, it] of Object.entries(a)) if (!out[id] || stamp(it) >= stamp(out[id])) out[id] = it; return JSON.stringify(out); }
+      if (/_stats$/.test(k)){
+        const out = { days: { ...(b.days || {}) }, titles: { ...(b.titles || {}) } };
+        for (const [d, s] of Object.entries(a.days || {})) out.days[d] = Math.max(out.days[d] || 0, s);
+        for (const [id, t] of Object.entries(a.titles || {})) if (!out.titles[id] || (t.sec || 0) > (out.titles[id].sec || 0)) out.titles[id] = t;
+        return JSON.stringify({ ...b, ...a, ...out });
+      }
+    } catch (e) {}
+    return localV;
+  }
+
+  /* ---------- sync ---------- */
+  function refreshApp(){
+    try { profiles = JSON.parse(localStorage.getItem("tf_profiles")) || profiles; } catch (e) {}
+    try { const a = JSON.parse(localStorage.getItem("tf_addons")); if (a) addons = a; } catch (e) {}
+    try { library = LS.get("library", {}); applyTheme(); paintProfileChip(); } catch (e) {}
+    try { if (!player && route && ["home", "library", "profiles", "admin", "settings", "addons"].includes(route.name)) render(); } catch (e) {}
+  }
+  async function pushAll(){
+    for (let i = 0; i < localStorage.length; i++){ const key = localStorage.key(i); if (key && key.startsWith("tf_") && syncable(key.slice(3))) state.dirty[key.slice(3)] = Date.now(); }
+    saveState();
+  }
+  async function doSync(first){
+    let changed = false;
+    // pull
+    const got = await call("/api/sync?since=" + (first ? 0 : state.cursor || 0));
+    if (first && !got.items.some(i => i.k === "profiles")) await pushAll(); // brand-new account: this device's data becomes the master copy
+    for (const it of got.items){
+      const cur = localStorage.getItem("tf_" + it.k);
+      let v = it.v;
+      if (state.dirty[it.k]){ if (!MERGE_KEYS.test(it.k) || v == null || cur == null) continue; v = mergeValue(it.k, cur, v); }
+      if (v !== cur){ setLocal(it.k, v); changed = true; }
+    }
+    state.cursor = got.cursor; saveState();
+    // push
+    const keys = Object.keys(state.dirty);
+    for (let i = 0; i < keys.length; i += 100){
+      const batch = keys.slice(i, i + 100), sentAt = {};
+      const items = batch.map(k => { sentAt[k] = state.dirty[k]; return { k, v: localStorage.getItem("tf_" + k) }; });
+      const res = await call("/api/sync", { method: "POST", body: { items } });
+      for (const k of batch) if (state.dirty[k] === sentAt[k]) delete state.dirty[k];
+      for (const [k, v] of Object.entries(res.changed || {})) if (localStorage.getItem("tf_" + k) !== v){ setLocal(k, v); changed = true; }
+      saveState();
+    }
+    lastSync = Date.now();
+    return changed;
+  }
+  async function sync(first){
+    if (!session) return false;
+    if (syncing) return syncing;
+    syncing = doSync(first).finally(() => { syncing = null; });
+    const changed = await syncing;
+    if (changed) refreshApp();
+    return changed;
+  }
+
+  /* ---------- after sign-in ---------- */
+  async function afterSignIn(data, remember){
+    saveSession({ token: data.token, user: data.user, household: data.household, addonBase: data.addonBase }, remember);
+    if (data.user.role === "member" && data.user.profileId){
+      rawSet.call(localStorage, "tf_activeProfile", JSON.stringify(data.user.profileId));
+      rawSet.call(localStorage, "tf_managed", "true");
+    }
+    state = { cursor: 0, dirty: {} }; saveState();
+    await sync(true).catch(e => toastSafe("Signed in, but sync failed: " + e.message, 5000));
+    sessionStorage.removeItem("tf_picked");
+    location.reload(); // start fresh with the account's profiles; the profile picker shows next
+  }
+
+  /* ---------- opening screen ---------- */
+  function h(tag, attrs, ...kids){
+    const n = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})){
+      if (k === "text") n.textContent = v; else if (k.startsWith("on")) n.addEventListener(k.slice(2), v); else if (k === "style") Object.assign(n.style, v); else n.setAttribute(k, v);
+    }
+    for (const c of kids.flat()) if (c != null) n.append(c);
+    return n;
+  }
+  function gateCss(){
+    if (document.getElementById("tfAcctCss")) return;
+    document.head.append(h("style", { id: "tfAcctCss" }, `
+      .tfgate{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:var(--app-bg,#0a1018);color:var(--text,#e6f1f3);font-family:var(--font,system-ui);padding:20px;overflow:auto}
+      .tfgate .tfcard{width:100%;max-width:380px;background:var(--panel,#111a25);border:1px solid var(--line,#223040);border-radius:calc(var(--r,12px) + 6px);padding:28px;box-shadow:0 30px 80px rgba(0,0,0,.45)}
+      .tfgate h1{margin:10px 0 4px;font-size:26px}.tfgate p{color:var(--muted,#7f97a0);margin:0 0 18px;font-size:14px;line-height:1.45}
+      .tfgate label{display:block;font-size:13px;color:var(--text2,#c3d4d8);margin:12px 0 6px}
+      .tfgate input[type=email],.tfgate input[type=text],.tfgate input[type=password]{width:100%;box-sizing:border-box;padding:12px 14px;border-radius:var(--r,12px);border:1px solid var(--line,#223040);background:var(--panel2,#18232f);color:inherit;font-size:16px}
+      .tfgate input:focus{outline:2px solid var(--accent,#14b8a6);outline-offset:1px}
+      .tfgate .rem{display:flex;gap:10px;align-items:center;margin:16px 0;font-size:14px;color:var(--text2,#c3d4d8)}
+      .tfgate .rem input{width:18px;height:18px;accent-color:var(--accent,#14b8a6)}
+      .tfgate button.main{width:100%;padding:13px;border:0;border-radius:var(--r,12px);background:var(--accent,#14b8a6);color:var(--on-accent,#04201c);font-weight:700;font-size:16px;cursor:pointer}
+      .tfgate button.main:disabled{opacity:.6}
+      .tfgate .links{display:flex;justify-content:space-between;gap:10px;margin-top:16px;flex-wrap:wrap}
+      .tfgate .links button{background:none;border:0;color:var(--accent2,#2dd4bf);cursor:pointer;font-size:14px;padding:4px 0}
+      .tfgate .links button.off{color:var(--muted,#7f97a0)}
+      .tfgate .err{color:#fb7185;font-size:14px;min-height:20px;margin-top:10px}`));
+  }
+  function showGate(mode){
+    if (!document.body){ document.addEventListener("DOMContentLoaded", () => showGate(mode)); return; }
+    gateCss();
+    document.querySelectorAll(".tfgate").forEach(n => n.remove());
+    mode = mode || "signin";
+    const create = mode === "create";
+    const login = h("input", { type: "email", autocomplete: "username", placeholder: "you@example.com", "aria-label": "Email" });
+    const pw = h("input", { type: "password", autocomplete: create ? "new-password" : "current-password", placeholder: create ? "At least 8 characters" : "Password", "aria-label": "Password" });
+    const name = create ? h("input", { type: "text", placeholder: "Your name", "aria-label": "Name" }) : null;
+    const setup = create ? h("input", { type: "text", autocomplete: "off", placeholder: "8-character code from GitHub", "aria-label": "Setup code" }) : null;
+    const rem = h("input", { type: "checkbox" }); rem.checked = localStorage.getItem("tf_accountRemember") !== "0";
+    const err = h("div", { class: "err", role: "alert" });
+    const go = h("button", { class: "main", type: "submit", text: create ? "Create master account" : "Sign in" });
+    const form = h("form", { onsubmit: async e => {
+      e.preventDefault(); err.textContent = ""; go.disabled = true; go.textContent = create ? "Creating…" : "Signing in…";
+      try {
+        const device = (window.taeflix ? "Mac app" : window.TF_TV ? "Fire TV" : "Web app") + " · " + (navigator.platform || "");
+        const data = await call(create ? "/api/signup" : "/api/login", { method: "POST", noSignout: true, body: { login: login.value.trim(), password: pw.value, name: name && name.value.trim(), setupCode: setup && setup.value.trim(), device } });
+        rawRemove.call(localStorage, "tf_accountSkip");
+        go.textContent = "Loading your profiles…";
+        await afterSignIn(data, rem.checked);
+      } catch (ex){ err.textContent = /fetch|network/i.test(ex.message) ? "Can't reach the TaeFlix server. Check your internet." : ex.message; go.disabled = false; go.textContent = create ? "Create master account" : "Sign in"; }
+    } },
+      create ? [h("label", { text: "Setup code" }), setup, h("label", { text: "Name" }), name] : null,
+      h("label", { text: "Email" }), login,
+      h("label", { text: "Password" }), pw,
+      h("label", { class: "rem" }, rem, h("span", { text: "Remember me on this device" })),
+      go, err);
+    const createLink = h("button", { type: "button", style: { display: "none" }, text: create ? "I already have an account" : "Create the master account", onclick: () => showGate(create ? "signin" : "create") });
+    const skip = h("button", { type: "button", class: "off", text: "Use without an account", onclick: () => { rawSet.call(localStorage, "tf_accountSkip", "1"); gate.remove(); } });
+    const logo = document.querySelector("nav .logo svg");
+    const gate = h("div", { class: "tfgate" }, h("div", { class: "tfcard" },
+      logo ? logo.cloneNode(true) : null,
+      h("h1", { text: create ? "Create your TaeFlix account" : "Welcome to TaeFlix" }),
+      h("p", { text: create ? "This is the one master account for your household. Everyone gets their own profile and PIN after you sign in." : "Sign in with the master account. Then pick your profile." }),
+      form, h("div", { class: "links" }, createLink, skip)));
+    document.body.append(gate);
+    if (create) createLink.style.display = "";
+    else call("/api/status", { noSignout: true }).then(s => { if (s.signupOpen) createLink.style.display = ""; }).catch(() => {});
+    setTimeout(() => (name || login).focus(), 50);
+  }
+
+  /* ---------- Account panel at the top of Settings ---------- */
+  function accountPanel(){
+    const m = document.getElementById("main"); if (!m || m.querySelector(".tfacct")) return;
+    const box = h("div", { class: "panel tfacct", style: { marginBottom: "14px" } });
+    if (!session){
+      box.append(h("h2", { style: { marginTop: 0 }, text: "Account" }),
+        h("p", { class: "muted", text: "Sign in to keep your profiles, PINs, watchlists, settings and TorBox key the same on every device." }),
+        h("button", { class: "btn", text: "Sign in", onclick: () => showGate() }));
+      m.prepend(box); return;
+    }
+    const u = session.user, owner = u.role === "owner" || u.role === "admin";
+    const status = h("span", { class: "muted", text: lastSync ? `Synced ${Math.max(0, Math.round((Date.now() - lastSync) / 60000))} min ago` : "Not synced yet" });
+    box.append(h("h2", { style: { marginTop: 0 }, text: "Account" }),
+      h("p", {}, h("b", { text: u.name }), h("span", { class: "muted", text: ` · ${u.login}` })),
+      h("div", { class: "formrow" },
+        h("button", { class: "btn ghost", text: "Sync now", onclick: async e => { e.target.disabled = true; try { await sync(); toastSafe("Synced"); status.textContent = "Synced just now"; } catch (ex){ toastSafe("Sync failed: " + ex.message, 5000); } e.target.disabled = false; } }),
+        h("button", { class: "btn ghost", text: "Sign out of this device", onclick: async () => { if (!confirm("Sign out of TaeFlix on this device?")) return; try { await call("/api/logout", { method: "POST" }); } catch (e) {} signedOut(); } }),
+        status));
+    if (owner){
+      const key = h("input", { type: "password", autocomplete: "off", placeholder: "Paste your TorBox API key" });
+      const tbStatus = h("p", { class: "muted", text: "Checking…" });
+      const save = h("button", { class: "btn", text: "Save TorBox key to account", onclick: async () => {
+        const k = key.value.trim(); if (!k) return toastSafe("Paste your TorBox API key first.");
+        save.disabled = true;
+        try {
+          const r = await call("/api/torbox", { method: "PUT", body: { key: k } });
+          key.value = "";
+          if (r.torrentio && typeof installAddon === "function"){
+            const old = (addons || []).filter(a => /torbox=/i.test(a.url)); // drop any copy that still holds the raw key
+            addons = (addons || []).filter(a => !old.includes(a)); try { saveAddons(); } catch (e) {}
+            await installAddon(r.torrentio, true);
+          }
+          toastSafe("TorBox key saved. Everyone can stream, nobody can see it."); tbStatus.textContent = "✓ Your TorBox key is stored encrypted on the account server.";
+        } catch (ex){ toastSafe(ex.message, 5000); }
+        save.disabled = false;
+      } });
+      box.append(h("h2", { text: "TorBox key" }), tbStatus, h("div", { class: "formrow" }, key, save));
+      call("/api/torbox").then(r => { tbStatus.textContent = r.set ? "✓ Your TorBox key is stored encrypted on the account server. Family profiles stream with it but can never see it." : "No TorBox key saved to the account yet."; }).catch(() => { tbStatus.textContent = ""; });
+    }
+    m.prepend(box);
+  }
+
+  /* ---------- start-up ---------- */
+  document.addEventListener("DOMContentLoaded", () => {
+    if (typeof render === "function"){
+      const orig = render;
+      render = function(){ const r = orig.apply(this, arguments); try { if (route && route.name === "settings") setTimeout(accountPanel, 0); } catch (e) {} return r; };
+    }
+    if (!session){ if (!localStorage.getItem("tf_accountSkip")) showGate(); return; }
+    // Signed in: refresh from the server now, then keep syncing quietly.
+    sync().catch(() => {});
+    setInterval(() => { if (document.visibilityState === "visible") sync().catch(() => {}); }, 60000);
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && Date.now() - lastSync > 15000) sync().catch(() => {}); });
+    window.addEventListener("pagehide", () => { if (Object.keys(state.dirty).length) sync().catch(() => {}); });
+  });
+
+  window.TFAccount = { api: API, get session(){ return session; }, sync, showGate, signOut: () => signedOut() };
+})();
+</script>
+<!-- TF-ACCOUNT END -->
 <script>
 "use strict";
 /* ---------------- storage ---------------- */
@@ -2176,6 +2442,6 @@ if (window.taeflix && window.taeflix.updates) window.taeflix.updates.onAvailable
   render();
 })();
 </script>
-<script src="web.js?v=202612202256"></script>
+<script src="web.js?v=202612202307"></script>
 </body>
 </html>
