@@ -285,7 +285,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="TaeFlix">
 <meta name="referrer" content="no-referrer">
-<link rel="stylesheet" href="mobile.css?v=202612202328">
+<link rel="stylesheet" href="mobile.css?v=202612202337">
 </head>
 <body>
 <div id="ambient"></div>
@@ -306,7 +306,7 @@
 </div>
 
 <!-- TF-ACCOUNT START: master login + sync (owned by the account thread; server in server/) -->
-<script src="web-pre.js?v=202612202328"></script>
+<script src="web-pre.js?v=202612202337"></script>
 <script>
 /* ---------------- TaeFlix account: master login + sync ----------------
  * Loaded before the main app script (inlined into index.html between the TF-ACCOUNT markers).
@@ -2188,6 +2188,19 @@ function inviteDialog(){
     document.body.append(ov); setTimeout(() => name.focus(), 0);
   });
 }
+async function adminSetPin(p){
+  const pin = await ask(`${p.pin ? "New PIN" : "PIN"} for ${p.name} (4-8 digits)`, {password:true, numeric:true}); if (pin == null) return;
+  if (!/^\d{4,8}$/.test(pin)) return toast("Use 4 to 8 digits");
+  const again = await ask(`Type ${p.name}'s PIN again`, {password:true, numeric:true}); if (again == null) return;
+  if (again !== pin) return toast("The PINs didn't match. Nothing changed.");
+  const had = !!p.pin; p.pin = await sha(pin); saveProfiles(); toast(had ? `${p.name}'s PIN changed` : `PIN set for ${p.name}`); render();
+}
+function adminPinCtl(p){
+  return el("div",{style:{display:"flex",gap:"6px",alignItems:"center",flexWrap:"wrap"}},
+    el("span",{class:"muted",style:{fontSize:"13px"},text:p.pin ? "🔒 PIN on" : "No PIN"}),
+    el("button",{class:"btn ghost sm",text:p.pin ? "Change PIN" : "Set PIN",onclick:()=>adminSetPin(p)}),
+    p.pin ? el("button",{class:"btn ghost sm",text:"Remove PIN",onclick:()=>{ if (!confirm(`Remove ${p.name}'s PIN? Anyone on this account could open the profile.`)) return; delete p.pin; saveProfiles(); toast(`PIN removed from ${p.name}`); render(); }}) : null);
+}
 function fmtHours(sec){ return sec >= 3600 ? (sec/3600).toFixed(1) + " h" : Math.round(sec/60) + " min"; }
 function renderAdmin(){
   main.append(el("h1",{text:"Admin"}),
@@ -2215,8 +2228,8 @@ function renderAdmin(){
         el("div",{class:"muted",style:{fontSize:"12px"},text:[p.admin ? "Owner" : p.invited ? "Joined by invite" : "Family", last ? "last watched " + last : "hasn't watched yet"].join(" · ")}))),
       el("div",{class:"adminnums"}, el("div",{}, el("b",{text:fmtHours(week)}), el("span",{class:"muted",text:" this week"})), el("div",{}, el("b",{text:fmtHours(total)}), el("span",{class:"muted",text:" total"})), el("div",{}, el("b",{text:String(list)}), el("span",{class:"muted",text:" on watchlist"})),
         top ? el("div",{class:"muted",style:{fontSize:"12px"},text:"Most watched: " + top.name}) : null),
-      p.admin ? el("div",{class:"muted",style:{fontSize:"13px"},text:p.pin ? "🔒 PIN set" : "No PIN. Set one in Settings › Profiles so others can't open your profile."}) :
-      el("div",{class:"adminlim"}, qsel, tog("noDownloads","No downloads"), tog("noAnime","Hide Anime"),
+      p.admin ? el("div",{class:"adminlim"}, adminPinCtl(p), p.pin ? null : el("div",{class:"muted",style:{fontSize:"12px",flexBasis:"100%"},text:"Set a PIN so others can't open your profile and the Addons page."})) :
+      el("div",{class:"adminlim"}, adminPinCtl(p), qsel, tog("noDownloads","No downloads"), tog("noAnime","Hide Anime"),
         el("div",{style:{display:"flex",gap:"6px"}},
           el("button",{class:"btn ghost sm",text:"Clear history",onclick:()=>{ if (!confirm(`Clear ${p.name}'s history and Continue watching? Their watchlist stays.`)) return;
             const lib = LS.raw.get(`p_${p.id}_library`, {}); for (const k of Object.keys(lib)) { if (lib[k].list) { delete lib[k].progress; delete lib[k].videoId; delete lib[k].watched; } else delete lib[k]; }
@@ -2460,6 +2473,6 @@ if (window.taeflix && window.taeflix.updates) window.taeflix.updates.onAvailable
   render();
 })();
 </script>
-<script src="web.js?v=202612202328"></script>
+<script src="web.js?v=202612202337"></script>
 </body>
 </html>
