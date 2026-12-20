@@ -204,8 +204,7 @@ window.renderSettings = function(){
   const mine = playerPanel();
   if (old) old.replaceWith(mine); else main.append(mine);
   main.insertBefore(installPanel(), mine.nextSibling);
-  if (isAdmin()) main.append(invitePanel());
-  else if (LS.raw.get("managed", false)) main.append(managedPanel());
+  if (!isAdmin() && LS.raw.get("managed", false)) main.append(managedPanel());
 };
 function playerPanel(){
   const cur = webPlayer();
@@ -234,26 +233,6 @@ function installPanel(){
   else box.append(el("p",{class:"muted",style:{marginTop:0},text:"In Chrome, open the ⋮ menu and choose Install app or Add to Home screen."}));
   return box;
 }
-function invitePanel(){
-  const name = el("input",{placeholder:"Their name, e.g. Mum",style:{maxWidth:"260px"}});
-  const out = el("div",{});
-  return el("div",{class:"panel",style:{marginTop:"14px"}},
-    el("h2",{style:{marginTop:0},text:"Invite family & friends"}),
-    el("p",{class:"muted",style:{marginTop:0},text:"Makes a link that sets TaeFlix up on their phone with your addons and TorBox. They get their own profile, can't open the Addons page and never see your key on screen. Only send it to people you trust: anyone with the link can use your TorBox."}),
-    el("div",{class:"formrow"}, name, el("button",{class:"btn",text:"Create invite link",onclick:() => {
-      const n = name.value.trim(); if (!n) return toast("Type their name first");
-      const streamAddons = addons.filter(a => a.manifest && (a.manifest.resources||[]).some(r => (typeof r === "string" ? r : r.name) === "stream") && !/opensubtitles/i.test(a.manifest.id));
-      if (!streamAddons.length) return toast("Set up Torrentio or Comet in Addons first");
-      const others = addons.filter(a => !streamAddons.includes(a) && ![CINEMETA, KITSU, OPENSUBS].includes(a.url));
-      const payload = {v:1, name:n, addons:[...streamAddons, ...others].map(a => a.url), tmdbKey:LS.get("tmdbKey","") || undefined, omdbKey:LS.get("omdbKey","") || undefined};
-      const link = location.origin + location.pathname + "#invite=" + tfPack(JSON.stringify(payload));
-      out.replaceChildren(el("div",{class:"tfinvite"},
-        el("div",{class:"muted",style:{fontSize:"13px"},text:`Invite for ${n} is ready. Send it in a private message.`}),
-        el("div",{class:"formrow"},
-          navigator.share ? el("button",{class:"btn",text:"Share…",onclick:() => navigator.share({title:"TaeFlix", text:`Here's your TaeFlix invite, ${n}. Open it on your phone:`, url:link}).catch(()=>{})}) : null,
-          el("button",{class:"btn ghost",text:"Copy link",onclick:async () => { try{ await navigator.clipboard.writeText(link); toast("Invite copied"); }catch(e){ ask("Copy this invite", {value:link}); } }}))));
-    }})), out);
-}
 function managedPanel(){
   return el("div",{class:"panel",style:{marginTop:"14px"}},
     el("h2",{style:{marginTop:0},text:"This phone"}),
@@ -265,24 +244,29 @@ function managedPanel(){
     }}));
 }
 
-/* ---------- addons from an invite (installed once the UI has booted) ---------- */
-(function installPending(){
-  const pend = LS.raw.get("pendingAddons", null);
-  if (!pend || !pend.length) return;
+/* ---------- invite / watch-party links (handled once the UI has booted) ---------- */
+(function pendingLinks(){
+  const inv = sessionStorage.getItem("tf_pendingInvite"), pty = sessionStorage.getItem("tf_pendingParty");
+  if (!inv && !pty) return;
   const wait = setInterval(async () => {
     if (!Array.isArray(addons) || !addons.some(a => a.url === CINEMETA)) return;
     clearInterval(wait);
-    let ok = 0;
-    for (const u of pend){ try{ await installAddon(u, true); ok++; }catch(e){} }
-    if (ok) { localStorage.removeItem("tf_pendingAddons"); render(); }
-    else toast("Couldn't reach the streaming addons. Check your connection and reopen TaeFlix.", 6000);
+    sessionStorage.removeItem("tf_pendingInvite"); sessionStorage.removeItem("tf_pendingParty");
+    if (inv){
+      // a phone that's already really set up (e.g. Tae's own) gets asked first; a fresh one just accepts
+      const setUp = profiles.some(p => p.admin) && (addons.some(a => /torbox|realdebrid|comet/i.test(a.url)) || Object.keys(library).length);
+      if (!setUp || confirm("Add the invited profile on this phone? Your own setup stays as it is.")){
+        await acceptInvite(inv);
+        // no owner left on this phone: it's a friend's device, so the Addons page stays locked
+        if (!profiles.some(p => p.admin)) LS.raw.set("managed", true);
+      }
+    }
+    if (pty) setTimeout(() => partyJoin(pty), 400);
   }, 200);
   setTimeout(() => clearInterval(wait), 60000);
 })();
 
 /* ---------- small things ---------- */
-const msg = sessionStorage.getItem("tf_inviteMsg");
-if (msg){ sessionStorage.removeItem("tf_inviteMsg"); setTimeout(() => toast(msg, 4000), 600); }
 // keep the browser's own address bar colour in step with the theme
 const _applyTheme = applyTheme;
 window.applyTheme = function(){ _applyTheme(); const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim() || m.content; };

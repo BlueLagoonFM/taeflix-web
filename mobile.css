@@ -41,6 +41,7 @@ html.touch input,html.touch select{font-size:16px}  /* stops iPhone zooming into
     flex-direction:row;justify-content:space-around;align-items:flex-start;gap:0;padding:6px calc(4px + var(--safe-r)) var(--safe-b) calc(4px + var(--safe-l));
     border:0;border-top:1px solid var(--line);background:color-mix(in srgb,var(--panel) 82%,transparent);backdrop-filter:saturate(1.6) blur(20px);-webkit-backdrop-filter:saturate(1.6) blur(20px)}
   html.tfweb nav .logo,html.tfweb nav > div[style]{display:none}
+  html.tfweb nav button[data-nav=admin]{display:none!important}  /* reachable from Settings › Profiles */
   html.tfweb nav button,html.tfweb[data-theme] nav button{flex:1 1 0;min-width:0;width:auto;flex-direction:column;padding:6px 0 4px;gap:3px;font-size:10.5px;font-weight:500;border-radius:12px;background:none;box-shadow:none;color:var(--muted)}
   html.tfweb nav button svg,html.tfweb[data-theme] nav button svg{width:22px;height:22px}
   html.tfweb nav button.active,html.tfweb[data-theme] nav button.active{background:none;color:var(--accent2)}

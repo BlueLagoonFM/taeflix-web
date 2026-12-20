@@ -160,6 +160,25 @@
   .whos h1{font-size:40px;margin-bottom:34px}
   .pgrid{display:flex;gap:26px;flex-wrap:wrap;justify-content:center}
   .pcard{background:none;border:0;display:flex;flex-direction:column;align-items:center;gap:12px;color:var(--muted)}
+  .adminrow{display:grid;grid-template-columns:minmax(200px,1.2fr) minmax(180px,1fr) minmax(240px,1.4fr);gap:14px;align-items:center;padding:14px 0;border-bottom:1px solid var(--line)}
+  .adminrow:last-child{border-bottom:0}
+  .adminwho{display:flex;gap:12px;align-items:center}
+  .adminnums{display:flex;flex-direction:column;gap:2px;font-size:13px}
+  .adminlim{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+  @media (max-width:900px){.adminrow{grid-template-columns:1fr}}
+  .partybtn{white-space:nowrap}
+  #partyPill{position:fixed;left:96px;bottom:18px;z-index:120;display:flex;align-items:center;gap:8px;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:999px;padding:6px 8px 6px 12px;font-weight:700;font-size:13px;cursor:pointer;box-shadow:0 10px 30px rgba(0,0,0,.4)}
+  body:has(.player) #partyPill{left:auto;right:18px;bottom:auto;top:64px}
+  body:has(.player) #partyPanel{left:auto;right:18px;bottom:auto;top:110px;max-height:calc(100vh - 220px)}
+  .pdot{width:8px;height:8px;border-radius:50%;background:#f59e0b}.pdot.on{background:#22c55e}
+  .pavs{display:flex}.pavs .avatar{margin-left:-6px;box-shadow:0 0 0 2px var(--panel2);font-size:10px!important}
+  #partyPanel{position:fixed;left:96px;bottom:64px;z-index:120;width:320px;max-height:70vh;display:flex;flex-direction:column;gap:8px;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:16px;padding:14px;box-shadow:0 20px 50px rgba(0,0,0,.5)}
+  .pcode{display:flex;align-items:center;gap:8px}.pcode span{flex:1;font:800 22px ui-monospace,Menlo,monospace;letter-spacing:.18em;color:var(--accent)}
+  .pmem{display:flex;flex-wrap:wrap;gap:8px}.pmem>div{display:flex;align-items:center;gap:6px;font-size:13px;background:var(--chip);border-radius:999px;padding:3px 10px 3px 3px}
+  .pchat{flex:1;min-height:80px;max-height:200px;overflow:auto;font-size:13px;display:flex;flex-direction:column;gap:4px;background:var(--chip);border-radius:10px;padding:8px}
+  .preact{display:flex;gap:4px;justify-content:space-between}.preact button{background:var(--chip);border:0;border-radius:10px;font-size:18px;padding:4px 7px;cursor:pointer}
+  .pburst{position:absolute;bottom:90px;font-size:44px;z-index:130;pointer-events:none;animation:pburst 2.6s ease-out forwards}
+  @keyframes pburst{0%{transform:translateY(0) scale(.6);opacity:0}15%{opacity:1;transform:translateY(-30px) scale(1.1)}100%{transform:translateY(-320px) scale(1);opacity:0}}
   .avatar.img{background-size:cover;background-position:center}
   .avbtn{position:relative;background:none;border:0;padding:0;cursor:pointer;border-radius:28%}
   .avbtn .avedit{position:absolute;right:-4px;bottom:-4px;width:18px;height:18px;border-radius:50%;background:var(--accent);color:var(--on-accent);font-size:11px;display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 2px var(--panel)}
@@ -220,7 +239,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="TaeFlix">
 <meta name="referrer" content="no-referrer">
-<link rel="stylesheet" href="mobile.css?v=202612202230">
+<link rel="stylesheet" href="mobile.css?v=202612202247">
 </head>
 <body>
 <div class="app">
@@ -231,6 +250,7 @@
     <button data-nav="anime"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z"/></svg>Anime</button>
     <button data-nav="library"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 4h4v16H5zM11 4h4v16h-4zM17 5l3 .8-3.8 14.5-3-.8z"/></svg>My List</button>
     <button data-nav="addons"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 3h4v4a2 2 0 1 0 0 4v4h-4a2 2 0 1 1-4 0H3v-4a2 2 0 1 0 0-4V3z"/></svg>Addons</button>
+    <button data-nav="admin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg>Admin</button>
     <button data-nav="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Settings</button>
     <div style="flex:1"></div>
     <button id="profChip" data-nav="profiles" title="Switch profile"></button>
@@ -238,7 +258,7 @@
   <main id="main"></main>
 </div>
 
-<script src="web-pre.js?v=202612202230"></script>
+<script src="web-pre.js?v=202612202247"></script>
 <script>
 "use strict";
 /* ---------------- storage ---------------- */
@@ -474,6 +494,8 @@ let route = {name:"home"};
 let player = null;
 function go(name, params={}){ route = {name, ...params}; location.hash = encodeURIComponent(JSON.stringify(route)); }
 window.addEventListener("hashchange", () => {
+  if (!window.TF_WEB && /party=/.test(location.hash)){ const c = location.hash.match(/party=([A-Za-z0-9]+)/); history.replaceState(null, "", location.pathname); if (c) partyJoin(c[1]); return; }
+  if (!window.TF_WEB && /invite=/.test(location.hash)){ const c = location.hash.match(/invite=([A-Za-z0-9_-]+)/); history.replaceState(null, "", location.pathname); if (c) acceptInvite(c[1]); return; }
   closePlayer(true);
   try{ route = JSON.parse(decodeURIComponent(location.hash.slice(1))) || {name:"home"}; }catch(e){ route = {name:"home"}; }
   render();
@@ -483,7 +505,7 @@ document.querySelectorAll("nav button").forEach(b => b.addEventListener("click",
 function topBar(q=""){
   const inp = el("input",{type:"search",placeholder:"Search movies & series…",value:q});
   inp.addEventListener("keydown", e => { if (e.key==="Enter" && inp.value.trim()) go("search",{q:inp.value.trim()}); });
-  return el("div",{class:"top"}, inp);
+  return el("div",{class:"top"}, inp, el("button",{class:"btn ghost partybtn",title:"Watch together",text:party.code ? `👥 Party ${party.code}` : "👥 Watch party",onclick:()=>partyDialog()}));
 }
 const quickMeta = new Map(); // id -> card meta, for instant detail headers
 function posterImg(u, eager){
@@ -562,7 +584,7 @@ function avatar(p, size=34){
   Object.assign(a.style,{width:size+"px",height:size+"px",fontSize:Math.round(size*.45)+"px"});
   if (pic.startsWith("gen:")) { a.classList.add("img"); a.style.backgroundImage = `url("${genAvatarUrl(+pic.slice(4))}")`; }
   else if (pic.startsWith("emoji:")) { a.textContent = pic.slice(6); a.style.background = `linear-gradient(135deg, ${p.color||"#14b8a6"}, ${mixHex(p.color||"#14b8a6","#000000",.45)})`; a.style.fontSize = Math.round(size*.58)+"px"; }
-  else { a.textContent = (p.name||"?").trim().charAt(0).toUpperCase(); a.style.background = p.color; }
+  else { a.textContent = (p.name||"?").trim().charAt(0).toUpperCase(); a.style.background = p.color || AVATAR_COLORS[[...(p.name||"?")].reduce((n,c)=>n+c.charCodeAt(0),0) % AVATAR_COLORS.length]; }
   return a;
 }
 function pickAvatar(p){
@@ -592,6 +614,8 @@ function paintProfileChip(){
   const c = document.getElementById("profChip"); if (!c) return;
   const p = curProfile(); c.replaceChildren(avatar(p, 30), el("span",{text:p.name}));
   const ad = document.querySelector('nav button[data-nav="addons"]'); if (ad) ad.style.display = isAdmin() ? "" : "none";
+  const adm = document.querySelector('nav button[data-nav="admin"]'); if (adm) adm.style.display = isAdmin() ? "" : "none";
+  const an = document.querySelector('nav button[data-nav="anime"]'); if (an) an.style.display = limits().noAnime ? "none" : "";
 }
 async function render(){
   paintProfileChip();
@@ -607,7 +631,9 @@ async function render(){
   if (r.name === "settings") return renderSettings();
   if (r.name === "profiles") return renderProfiles();
   if (r.name === "collection") return renderCollection(r);
+  if (r.name === "anime" && limits().noAnime) return renderHome();
   if (r.name === "stats") return renderStats();
+  if (r.name === "admin") return isAdmin() ? renderAdmin() : renderHome();
   if (r.name === "anime") return renderAnime(r);
   return renderHome();
 }
@@ -1052,7 +1078,7 @@ async function loadStreams(box, type, videoId, meta, video){
     const preferInApp = !enginePort && (prefPlayer() === "builtin" || (prefPlayer() === "auto" && !extPlayers.iina && !extPlayers.vlc));
     rows.sort((a,b) => (b.info.cached - a.info.cached) || (preferInApp ? (b.info.inApp - a.info.inApp) : 0) || (b.info.res - a.info.res) || (a.i - b.i));
     let shown = 0, hiddenQ = 0;
-    const mx = LS.get("maxQ",0), mn = LS.get("minQ",0);
+    const mx = effMaxQ(), mn = LS.get("minQ",0);
     for (const {r, s, info: si} of rows){
         if (cachedOnly && !si.cached) continue;
         if ((mx && si.res > mx) || (mn && si.res && si.res < mn)) { hiddenQ++; continue; }
@@ -1069,7 +1095,7 @@ async function loadStreams(box, type, videoId, meta, video){
         const row = el("div",{class:"stream"+(playable?"":" dis"),title:playable?"Play":"This is a raw torrent link. Add your TorBox key to the addon so it gives direct links."},
           el("div",{class:"src",text:name}), el("div",{class:"info"}, badges, info||s.url||""));
         if (playable) row.addEventListener("click", () => playStream({url:s.url, title, meta, videoId, type, stream:s, info:si}));
-        if (playable && window.taeflix && window.taeflix.downloads){
+        if (playable && window.taeflix && window.taeflix.downloads && !limits().noDownloads){
           const dl = el("button",{class:"btn ghost sm dlbtn",title:"Download for offline (saved to Movies › TaeFlix)",text:"⬇",onclick:async e=>{ e.stopPropagation();
             const r = await window.taeflix.downloads.start(s.url, {name:title, meta:{id:meta.id,type,name:meta.name,poster:meta.poster,videoId}});
             toast(r && r.ok ? "Downloading. See My List › Downloads" : "Couldn't start the download"); }});
@@ -1093,7 +1119,7 @@ async function loadStreams(box, type, videoId, meta, video){
 async function fetchBestStream(type, videoId, prev){
   const srcs = addons.filter(a => supports(a,"stream",type,videoId));
   const lists = await Promise.all(srcs.map(a => addonReq(a,"stream",type,videoId,null).then(r => (r.streams||[]).map((s,i) => ({s, i, src:a.manifest.id, info:streamInfo(s)}))).catch(()=>[])));
-  const mx = LS.get("maxQ",0), mn = LS.get("minQ",0);
+  const mx = effMaxQ(), mn = LS.get("minQ",0);
   const want = prev && prev.res ? prev.res : 1080;
   const cand = lists.flat().filter(x => safeUrl(x.s.url) && !((mx && x.info.res > mx) || (mn && x.info.res && x.info.res < mn)));
   cand.sort((a,b) => (b.info.cached - a.info.cached) || (Math.abs(a.info.res - want) - Math.abs(b.info.res - want)) || (a.i - b.i));
@@ -1171,7 +1197,7 @@ async function playStream(o){
   let target = null;
   if (pref === "iina" || pref === "vlc") target = extPlayers[pref] ? pref : bestExternal();
   else if (pref === "auto" && !enginePort && o.info && o.info.dolby) target = bestExternal();
-  if (target && await openExternal(target, o.url, o.meta, o.type)) return;
+  if (target && !party.code && await openExternal(target, o.url, o.meta, o.type)) return;
   openPlayer(o);
 }
 const ICON = {
@@ -1190,7 +1216,7 @@ const ICON = {
 };
 function iconBtn(name, title, onclick){ const b = el("button",{class:"pbtn",title,onclick}); b.innerHTML = ICON[name]; return b; }
 
-async function openPlayer({url, title, meta, videoId, type, info}){
+async function openPlayer({url, title, meta, videoId, type, info, stream}){
   closePlayer(true);
   const lib = library[meta.id];
   const resumeAt = lib && lib.progress && lib.progress.videoId===videoId && lib.progress.t > 30 && (!lib.progress.d || lib.progress.t < lib.progress.d - 60) ? lib.progress.t : 0;
@@ -1207,7 +1233,7 @@ async function openPlayer({url, title, meta, videoId, type, info}){
     if (st.introWatch){ const from = t(); if (from < 300 && sec - from >= 30 && sec - from <= 150 && sec < 420) LS.raw.set("intro_" + meta.id, Math.round(sec)); }
     if (st.mode === "engine"){ st.base = sec; loading.style.display = "flex"; video.src = engineSrc(sec); video.play().catch(()=>{}); if (st.onSeek) st.onSeek(); }
     else video.currentTime = sec;
-    paint();
+    paint(); partyLocal();
   }
   // --- controls ---
   const playBtn = iconBtn("play","Play / pause (space)",()=> video.paused ? video.play() : video.pause());
@@ -1330,6 +1356,7 @@ async function openPlayer({url, title, meta, videoId, type, info}){
       isEpisode ? item((LS.get("autoplay", true) ? "✓ " : "") + "Auto-play next episode", false, () => { LS.set("autoplay", !LS.get("autoplay", true)); drawGear(); }) : null);
   }
   const pipBtn = document.pictureInPictureEnabled ? iconBtn("pip","Picture in picture (p)",async()=>{ try{ if (document.pictureInPictureElement) await document.exitPictureInPicture(); else await video.requestPictureInPicture(); }catch(e){ toast("Picture in picture isn't available for this stream"); } }) : null;
+  const partyBtn = el("button",{class:"pbtn",title:"Watch party",text:"👥",style:{fontSize:"17px"},onclick:()=>partyDialog()});
   const castBtn = (window.taeflix && window.taeflix.cast) ? iconBtn("cast","AirPlay / Chromecast",()=>openCastMenu()) : null;
   function openCastMenu(){ castMenu.style.display = castMenu.style.display === "none" ? "block" : "none"; if (castMenu.style.display === "block") drawCast(); }
   const castMenu = el("div",{class:"pmenu",style:{display:"none"}});
@@ -1382,7 +1409,7 @@ async function openPlayer({url, title, meta, videoId, type, info}){
       el("a",{class:"btn ghost sm",style:{textDecoration:"none"},href:"vlc://"+url,text:"Open in VLC"})], copy);
   const bottom = el("div",{class:"pbottom"},
     el("div",{class:"pseekrow"}, cur, seek, total),
-    el("div",{class:"pctl"}, playBtn, back, fwd, el("div",{style:{flex:1}}), audioSel, ccBtn, gearBtn, castBtn, pipBtn, volBtn, vol, fullBtn), ccMenu, gearMenu, castMenu);
+    el("div",{class:"pctl"}, playBtn, back, fwd, el("div",{style:{flex:1}}), audioSel, ccBtn, gearBtn, partyBtn, castBtn, pipBtn, volBtn, vol, fullBtn), ccMenu, gearMenu, castMenu);
   const box = el("div",{class:"player"}, video, subLayer, loading, top, bottom, err, skipBtn, nextCard);
   if (window.taeflix) top.style.paddingLeft = "84px";
   document.body.append(box);
@@ -1448,6 +1475,9 @@ async function openPlayer({url, title, meta, videoId, type, info}){
   player = {box, video, save, toggleCc: () => ccBtn.click(), pip: () => pipBtn && pipBtn.click(), stopSubs: () => { cancelAnimationFrame(subRaf); stopEmbedded(); clearTimeout(sleep.timer); clearInterval(nextTimer); if (document.pictureInPictureElement) document.exitPictureInPicture().catch(()=>{}); }, kill: () => { if (st.mode === "engine" && window.taeflix && window.taeflix.engineStop) window.taeflix.engineStop(); }};
   document.addEventListener("keydown", playerKeys);
   player.seekBy = (s) => seekTo(t() + s);
+  Object.assign(player, {seekTo, t, engine: () => st.mode === "engine", meta, videoId, type, title, info, stream, url});
+  video.addEventListener("play", partyLocal); video.addEventListener("pause", partyLocal); video.addEventListener("ratechange", partyLocal);
+  partyPlayerOpened();
 
   // ----- decide how to play -----
   if (enginePort){
@@ -1683,7 +1713,9 @@ function renderProfiles(){
     }
     switchProfile(p.id);
   }}, avatar(p, 96), el("div",{class:"pname",text:p.name + (p.admin ? " ★" : "")}))));
-  wrap.append(grid, el("button",{class:"btn ghost",style:{marginTop:"28px"},text:"Manage profiles",onclick:()=>go("settings")}));
+  wrap.append(grid, el("div",{style:{display:"flex",gap:"10px",justifyContent:"center",marginTop:"28px"}},
+    el("button",{class:"btn ghost",text:"Manage profiles",onclick:()=>go("settings")}),
+    el("button",{class:"btn ghost",text:"✉ Join with invite",onclick:async()=>{ const c = await ask("Paste the invite link or code you were sent"); if (c) acceptInvite(c); }})));
   main.append(wrap);
 }
 function profilesPanel(){
@@ -1710,6 +1742,8 @@ function profilesPanel(){
         render();
       }}) : null));
   });
+  if (isAdmin()) box.append(el("div",{style:{display:"flex",gap:"8px",margin:"6px 0 10px"}},
+    el("button",{class:"btn ghost sm",text:"👑 Admin page",onclick:()=>go("admin")}), el("button",{class:"btn ghost sm",text:"✉ Invite someone",onclick:()=>inviteDialog()})));
   if (isAdmin()){
     const nn = el("input",{placeholder:"Name, e.g. Mum or Jordan",style:{maxWidth:"260px"}});
     box.append(el("div",{class:"formrow"}, nn, el("button",{class:"btn",text:"Add profile",onclick:()=>{
@@ -1739,6 +1773,258 @@ function customColorEditor(){
       el("span",{style:{display:"inline-block",width:"12px",height:"12px",borderRadius:"50%",background:c.accent,marginRight:"6px",boxShadow:`0 0 0 3px ${c.bg}`}}), n))),
     el("div",{class:"ccgrid"}, fields.map(([k,label,v]) => { const i = el("input",{type:"color",value:v}); inputs[k] = i; i.addEventListener("input", apply); return el("label",{class:"ccf"}, i, el("span",{text:label})); })),
     el("button",{class:"btn ghost sm",style:{marginTop:"10px"},text:"Reset to theme colours",onclick:()=>{ LS.set("customColors", null); applyTheme(); render(); }}));
+}
+
+/* ---------------- limits, invites, admin page ---------------- */
+const limits = () => (curProfile().limits) || {};
+function effMaxQ(){ const u = +LS.get("maxQ",0) || 0, c = +limits().maxQ || 0; return c ? (u ? Math.min(u,c) : c) : u; }
+const INVITE_MASK = "taeflix";
+function b64u(bytes){ let s = ""; bytes.forEach(b => s += String.fromCharCode(b)); return btoa(s).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,""); }
+function unb64u(str){ const s = atob(str.replace(/-/g,"+").replace(/_/g,"/") + "===".slice((str.length+3)%4)); return Uint8Array.from(s, c => c.charCodeAt(0)); }
+function xorMask(bytes){ const m = new TextEncoder().encode(INVITE_MASK); return bytes.map((b,i) => b ^ m[i % m.length]); }
+function encodeInvite(o){ return b64u(xorMask(new TextEncoder().encode(JSON.stringify(o)))); }
+function decodeInvite(str){
+  str = String(str||"").trim();
+  const m = str.match(/[#?&]invite=([A-Za-z0-9_-]+)/) || str.match(/^taeflix:\/\/invite[#/]?([A-Za-z0-9_-]+)$/) || str.match(/^([A-Za-z0-9_-]{20,})$/);
+  if (!m) throw new Error("That doesn't look like a TaeFlix invite");
+  const o = JSON.parse(new TextDecoder().decode(xorMask(unb64u(m[1]))));
+  if (!o || o.v !== 1 || !Array.isArray(o.addons)) throw new Error("Unsupported invite");
+  return o;
+}
+function makeInvite(name, lim){
+  const o = {v:1, name, addons:(addons||[]).map(a => a.url)};
+  if (tmdbKey()) o.tmdbKey = tmdbKey();
+  if (omdbKey()) o.omdbKey = omdbKey();
+  if (lim && Object.keys(lim).length) o.limits = lim;
+  if (LS.raw.get("partyServer","")) o.party = LS.raw.get("partyServer","");
+  return encodeInvite(o);
+}
+const WEB_APP_URL = window.TF_WEB_URL || LS.raw.get("webAppUrl", "");
+async function acceptInvite(str){
+  let o; try{ o = decodeInvite(str); }catch(e){ return toast(e.message, 4000); }
+  // a fresh device's automatic "Me" owner profile with nothing in it is removed, so the guest can't reach the Addons page
+  const fresh = profiles.length === 1 && profiles[0].admin && !profiles[0].pin && !Object.keys(LS.raw.get(`p_${profiles[0].id}_library`, {})).length && !(addons||[]).some(a => /torbox|realdebrid|comet/i.test(a.url));
+  const p = {id:"p"+Date.now().toString(36), name:(o.name||"Guest").slice(0,24), color:AVATAR_COLORS[profiles.length % AVATAR_COLORS.length], pic:"gen:"+Math.floor(Math.random()*100000), invited:true};
+  if (o.limits) p.limits = o.limits;
+  if (fresh){ const old = profiles[0].id; Object.keys(localStorage).filter(k => k.startsWith(`tf_p_${old}_`)).forEach(k => localStorage.removeItem(k)); profiles = [p]; }
+  else profiles.push(p);
+  saveProfiles(); activeProfile = p.id; LS.raw.set("activeProfile", p.id);
+  const known = new Set((addons||[]).map(a => a.url));
+  for (const u of o.addons) if (!known.has(u)) { try{ await installAddon(u, true); }catch(e){} }
+  if (o.tmdbKey && !tmdbKey()) LS.set("tmdbKey", o.tmdbKey);
+  if (o.omdbKey && !omdbKey()) LS.set("omdbKey", o.omdbKey);
+  if (o.party && !LS.raw.get("partyServer","")) LS.raw.set("partyServer", o.party);
+  toast(`Welcome, ${p.name}! You're all set.`, 4000);
+  switchProfile(p.id);
+}
+function inviteDialog(){
+  return new Promise(resolve => {
+    const name = el("input",{placeholder:"Their name, e.g. Jordan",style:{width:"100%"}});
+    const q = el("select",{}, [["0","Any quality"],["2160","Up to 4K"],["1080","Up to 1080p"],["720","Up to 720p"]].map(([v,t]) => el("option",{value:v,text:t})));
+    const out = el("div",{style:{display:"none",marginTop:"14px"}});
+    const done = () => { ov.remove(); resolve(); };
+    const copy = (txt, what) => { navigator.clipboard.writeText(txt).then(() => toast(what + " copied"), () => toast("Couldn't copy. Select it and press Cmd+C")); };
+    const gen = () => {
+      const n = name.value.trim(); if (!n) return toast("Type their name first");
+      const lim = {}; if (+q.value) lim.maxQ = +q.value;
+      const code = makeInvite(n, lim);
+      const links = [["Mac app link", "taeflix://invite#" + code]];
+      if (WEB_APP_URL) links.unshift(["Phone link", WEB_APP_URL.replace(/#.*$/,"") + "#invite=" + code]);
+      links.push(["Invite code", code]);
+      out.replaceChildren(...links.map(([l,v]) => el("div",{style:{marginBottom:"10px"}}, el("div",{class:"muted",style:{fontSize:"12px",marginBottom:"4px"},text:l}),
+        el("div",{style:{display:"flex",gap:"6px"}}, el("input",{value:v,readonly:"",style:{flex:1,fontSize:"12px"},onclick:e=>e.target.select()}), el("button",{class:"btn sm",text:"Copy",onclick:()=>copy(v,l)})))),
+        el("p",{class:"muted",style:{fontSize:"12px",margin:"6px 0 0"},text:"Send it privately (text or WhatsApp). It sets up your addons on their device, so anyone with it can stream on your TorBox. Their profile can't open the Addons page."}));
+      out.style.display = "";
+    };
+    const ov = el("div",{class:"modal"}, el("div",{class:"panel",style:{width:"min(480px,92vw)"}},
+      el("h2",{style:{marginTop:0},text:"Invite someone"}),
+      el("label",{class:"muted",style:{fontSize:"13px"},text:"Name"}), name,
+      el("label",{class:"muted",style:{fontSize:"13px",display:"block",marginTop:"10px"},text:"Quality limit"}), q,
+      out,
+      el("div",{style:{display:"flex",gap:"8px",justifyContent:"flex-end",marginTop:"14px"}}, el("button",{class:"btn ghost",text:"Close",onclick:done}), el("button",{class:"btn",text:"Create invite",onclick:gen}))));
+    ov.addEventListener("click", e => { if (e.target === ov) done(); });
+    document.body.append(ov); setTimeout(() => name.focus(), 0);
+  });
+}
+function fmtHours(sec){ return sec >= 3600 ? (sec/3600).toFixed(1) + " h" : Math.round(sec/60) + " min"; }
+function renderAdmin(){
+  main.append(el("h1",{text:"Admin"}),
+    el("p",{class:"muted",style:{marginTop:"-6px"},text:"Everyone who uses TaeFlix on this Mac. Set limits per person, clear history, or invite someone to use it on their own device."}));
+  const today = new Date(); const weekAgo = new Date(today - 7*864e5).toISOString().slice(0,10);
+  const rows = profiles.map(p => {
+    const st = LS.raw.get(`p_${p.id}_stats`, {days:{}, titles:{}});
+    const lib = LS.raw.get(`p_${p.id}_library`, {});
+    const days = Object.keys(st.days).sort();
+    const total = Object.values(st.days).reduce((a,b)=>a+b,0), week = Object.entries(st.days).filter(([d]) => d >= weekAgo).reduce((a,[,v])=>a+v,0);
+    const top = Object.values(st.titles).sort((a,b)=>b.sec-a.sec)[0];
+    return {p, total, week, last:days[days.length-1] || "", list:Object.values(lib).filter(x=>x.list).length, top};
+  });
+  const totalWeek = rows.reduce((a,r)=>a+r.week,0);
+  const big = (n,l) => el("div",{class:"panel stat"}, el("div",{class:"big",text:n}), el("div",{class:"muted",text:l}));
+  main.append(el("div",{class:"stats"}, big(String(profiles.length), "profiles"), big(fmtHours(totalWeek), "watched this week"), big(String((addons||[]).length), "addons installed")));
+  const box = el("div",{class:"panel",style:{marginTop:"14px"}});
+  rows.forEach(({p,total,week,last,list,top}) => {
+    const lim = p.limits || {};
+    const qsel = el("select",{class:"qsel",title:"Highest quality this profile can play"}, [["0","Any quality"],["2160","Up to 4K"],["1080","Up to 1080p"],["720","Up to 720p"],["480","Up to 480p"]].map(([v,t]) => el("option",{value:v,text:t,selected:String(lim.maxQ||0)===v?"selected":null})));
+    qsel.addEventListener("change", () => { p.limits = {...(p.limits||{}), maxQ:+qsel.value}; if (!+qsel.value) delete p.limits.maxQ; saveProfiles(); toast(`${p.name}: ${qsel.selectedOptions[0].text}`); });
+    const tog = (key, label) => { const c = el("input",{type:"checkbox",checked:lim[key]?"":null,style:{padding:0}}); c.addEventListener("change", () => { p.limits = {...(p.limits||{}), [key]:c.checked}; if (!c.checked) delete p.limits[key]; saveProfiles(); paintProfileChip(); }); return el("label",{class:"muted",style:{display:"inline-flex",gap:"6px",alignItems:"center",fontSize:"13px",cursor:"pointer"}}, c, label); };
+    box.append(el("div",{class:"adminrow"},
+      el("div",{class:"adminwho"}, avatar(p, 48), el("div",{}, el("b",{text:p.name + (p.admin ? " ★" : "")}),
+        el("div",{class:"muted",style:{fontSize:"12px"},text:[p.admin ? "Owner" : p.invited ? "Joined by invite" : "Family", last ? "last watched " + last : "hasn't watched yet"].join(" · ")}))),
+      el("div",{class:"adminnums"}, el("div",{}, el("b",{text:fmtHours(week)}), el("span",{class:"muted",text:" this week"})), el("div",{}, el("b",{text:fmtHours(total)}), el("span",{class:"muted",text:" total"})), el("div",{}, el("b",{text:String(list)}), el("span",{class:"muted",text:" on watchlist"})),
+        top ? el("div",{class:"muted",style:{fontSize:"12px"},text:"Most watched: " + top.name}) : null),
+      p.admin ? el("div",{class:"muted",style:{fontSize:"13px"},text:p.pin ? "🔒 PIN set" : "No PIN. Set one in Settings › Profiles so others can't open your profile."}) :
+      el("div",{class:"adminlim"}, qsel, tog("noDownloads","No downloads"), tog("noAnime","Hide Anime"),
+        el("div",{style:{display:"flex",gap:"6px"}},
+          el("button",{class:"btn ghost sm",text:"Clear history",onclick:()=>{ if (!confirm(`Clear ${p.name}'s history and Continue watching? Their watchlist stays.`)) return;
+            const lib = LS.raw.get(`p_${p.id}_library`, {}); for (const k of Object.keys(lib)) { if (lib[k].list) { delete lib[k].progress; delete lib[k].videoId; delete lib[k].watched; } else delete lib[k]; }
+            LS.raw.set(`p_${p.id}_library`, lib); if (p.id === activeProfile) library = lib; toast("History cleared"); render(); }}),
+          el("button",{class:"btn danger sm",text:"Delete",onclick:()=>{ if (!confirm(`Delete ${p.name}'s profile, watchlist and history?`)) return;
+            profiles.splice(profiles.indexOf(p),1); saveProfiles(); Object.keys(localStorage).filter(k => k.startsWith(`tf_p_${p.id}_`)).forEach(k => localStorage.removeItem(k)); render(); }})))));
+  });
+  const srv = el("input",{value:LS.raw.get("partyServer",""),placeholder:DEFAULT_PARTY || "https://taeflix-party.<you>.workers.dev",style:{flex:1,minWidth:"260px"}});
+  const partyBox = el("div",{class:"panel",style:{marginTop:"14px"}}, el("h2",{style:{marginTop:0},text:"👥 Watch party server"}),
+    el("p",{class:"muted",style:{marginTop:0},text:"Keeps everyone's play, pause and position in sync. It never sees your TorBox key or the video, only the title and timestamps. New invites include this address."}),
+    el("div",{class:"formrow"}, srv, el("button",{class:"btn",text:"Save & test",onclick:async()=>{
+      const u = srv.value.trim().replace(/\/+$/,""); if (u && !/^https?:\/\//.test(u)) return toast("Paste the full https:// address");
+      LS.raw.set("partyServer", u); if (!u && !DEFAULT_PARTY) return toast("Cleared");
+      try{ const r = await (await fetch((u || DEFAULT_PARTY) + "/health")).json(); toast(r && r.app === "taeflix-party" ? "✓ Watch party server is working" : "That address answered, but it isn't a TaeFlix party server", 4000); }catch(e){ toast("Couldn't reach it: " + e.message, 4500); }
+    }})));
+  main.append(box, partyBox,
+    el("div",{style:{display:"flex",gap:"8px",marginTop:"14px",flexWrap:"wrap"}},
+      el("button",{class:"btn",text:"✉ Invite someone",onclick:()=>inviteDialog()}),
+      el("button",{class:"btn ghost",text:"Manage profiles",onclick:()=>go("settings")})));
+}
+
+/* ---------------- watch party ---------------- */
+const DEFAULT_PARTY = window.TF_PARTY_URL || "";
+const party = {ws:null, code:"", members:[], you:"", applying:0, offset:0, remoteLoad:false, pendingSync:null, retries:0, leaving:false, chat:[], open:false, sendT:null, beat:null};
+const partyServer = () => (LS.raw.get("partyServer","") || DEFAULT_PARTY).replace(/\/+$/,"");
+const partyOn = () => !!(party.ws && party.ws.readyState === 1);
+function partySend(o){ if (partyOn()) party.ws.send(JSON.stringify(o)); }
+function partyCode(){ const a = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; return Array.from(crypto.getRandomValues(new Uint8Array(6)), b => a[b % a.length]).join(""); }
+function partyLink(){ const w = WEB_APP_URL ? WEB_APP_URL.replace(/#.*$/,"") + "#party=" + party.code : ""; return {mac:"taeflix://party#" + party.code, web:w}; }
+function partyJoin(code){
+  code = String(code||"").toUpperCase().replace(/^.*[#=\/]/,"").replace(/[^A-Z0-9]/g,"");
+  if (!/^[A-Z0-9]{4,10}$/.test(code)) return toast("That party code doesn't look right");
+  const srv = partyServer();
+  if (!srv) return toast(isAdmin() ? "Set up the watch party server first (Admin page)." : "Watch party isn't set up yet. Ask the owner to switch it on.", 4500);
+  partyLeave(true);
+  party.code = code; party.leaving = false; party.chat = [];
+  const ws = new WebSocket(srv.replace(/^http/,"ws") + "/room/" + code);
+  party.ws = ws;
+  ws.onopen = () => { party.retries = 0; const p = curProfile(); ws.send(JSON.stringify({t:"hello", id:p.id + "-" + (sessionStorage.tf_dev || (sessionStorage.tf_dev = Math.random().toString(36).slice(2,7))), name:p.name, pic:p.pic||""})); };
+  ws.onmessage = e => { let m; try{ m = JSON.parse(e.data); }catch(_){ return; } partyMsg(m); };
+  ws.onclose = () => { if (party.ws !== ws) return; party.ws = null; paintParty();
+    if (!party.leaving && party.retries < 8){ party.retries++; setTimeout(() => { if (!party.leaving && party.code === code && !party.ws) partyJoin(code); }, Math.min(1000 * 2 ** party.retries, 15000)); } };
+  clearInterval(party.beat); party.beat = setInterval(partyHeartbeat, 8000);
+  paintParty();
+}
+function partyStart(){ partyJoin(partyCode()); const once = setInterval(() => { if (!party.ws) return clearInterval(once); if (partyOn() && party.you){ clearInterval(once); if (player) partySendLoad(); party.open = true; paintParty(); } }, 150); }
+function partyLeave(silent){
+  party.leaving = true; clearInterval(party.beat);
+  if (party.ws){ try{ party.ws.close(); }catch(e){} }
+  party.ws = null; party.code = ""; party.members = []; party.you = ""; party.open = false;
+  paintParty(); if (!silent) toast("Left the watch party");
+}
+function partyMsg(m){
+  if (m.t === "welcome"){ party.you = m.you; party.members = m.members || []; party.offset = (m.now || Date.now()) - Date.now();
+    if (m.load) partyApplyLoad(m.load, m.sync); paintParty(); return; }
+  if (m.t === "members"){ party.members = m.members || []; if (m.joined) toast(`👥 ${m.joined} joined the party`); if (m.left) toast(`👥 ${m.left} left`); paintParty(); return; }
+  if (m.t === "load") return partyApplyLoad(m, null);
+  if (m.t === "sync") return partyApplySync(m);
+  if (m.t === "chat"){ party.chat.push(m); party.chat = party.chat.slice(-60); if (!party.open && m.from !== party.you) toast(`💬 ${m.name}: ${m.text}`); paintParty(); return; }
+  if (m.t === "react") return partyBurst(m.emoji, m.name);
+}
+function partyStreamKey(s){ return ((s && s.behaviorHints && s.behaviorHints.filename) || (s && s.title) || "").split("\n")[0].trim(); }
+function partySendLoad(){
+  if (!player || !partyOn()) return;
+  const m = player.meta;
+  partySend({t:"load", meta:{id:m.id, type:player.type, name:m.name, poster:m.poster}, videoId:player.videoId, title:player.title, stream:{key:partyStreamKey(player.stream), res:player.info && player.info.res}, pos:player.t(), paused:player.video.paused, rate:player.video.playbackRate});
+}
+async function partyApplyLoad(m, sync){
+  sync = sync || {pos:m.pos, paused:m.paused, rate:m.rate, at:m.at};
+  if (player && player.meta.id === m.meta.id && player.videoId === m.videoId) return partyApplySync(sync);
+  toast(`👥 ${m.name || "Someone"} started ${m.title || m.meta.name}`);
+  const vid = m.videoId || m.meta.id, type = m.meta.type;
+  const srcs = addons.filter(a => supports(a,"stream",type,vid));
+  const lists = await Promise.all(srcs.map(a => addonReq(a,"stream",type,vid,null).then(r => (r.streams||[]).filter(s => safeUrl(s.url)).map(s => ({s, info:streamInfo(s)}))).catch(()=>[])));
+  let pick = lists.flat().find(x => m.stream && m.stream.key && partyStreamKey(x.s) === m.stream.key);
+  if (!pick) pick = await fetchBestStream(type, vid, m.stream);
+  if (!pick) return toast("Couldn't find a stream for this title on your addons", 4500);
+  let meta = m.meta; try{ meta = await fetchMeta(type, m.meta.id) || meta; }catch(e){}
+  party.remoteLoad = true; party.pendingSync = sync;
+  await openPlayer({url:pick.s.url, title:m.title || meta.name, meta, videoId:vid, type, info:pick.info, stream:pick.s});
+  party.remoteLoad = false;
+}
+function partyExpected(s){ return (+s.pos||0) + (s.paused ? 0 : Math.max(0, (Date.now() + party.offset - (s.at || Date.now())) / 1000) * (s.rate || 1)); }
+function partyApplySync(s){
+  if (!player){ party.pendingSync = s; return; }
+  const v = player.video, want = partyExpected(s), diff = want - player.t();
+  party.applying = Date.now() + 1200;
+  if (Math.abs(diff) > (s.paused ? (player.engine() ? 2 : 0.4) : (player.engine() ? 3 : 1.5))) player.seekTo(want);
+  if (s.rate && v.playbackRate !== s.rate) v.playbackRate = s.rate;
+  if (s.paused && !v.paused) v.pause();
+  if (!s.paused && v.paused) v.play().catch(()=>{});
+}
+function partyLocal(){
+  if (!partyOn() || Date.now() < party.applying || !player) return;
+  clearTimeout(party.sendT); party.sendT = setTimeout(() => { if (player && partyOn()) partySend({t:"sync", pos:player.t(), paused:player.video.paused, rate:player.video.playbackRate}); }, 250);
+}
+function partyHeartbeat(){
+  // the member who sorts first keeps everyone in step while playing
+  if (!partyOn() || !player || player.video.paused || !party.members.length) return;
+  if ([...party.members].sort((a,b) => a.id < b.id ? -1 : 1)[0].id !== party.you) return;
+  partySend({t:"sync", pos:player.t(), paused:false, rate:player.video.playbackRate});
+}
+function partyPlayerOpened(){
+  if (!party.code) return;
+  if (party.pendingSync){ const s = party.pendingSync; party.pendingSync = null; const go = () => partyApplySync(s); player.video.readyState >= 2 ? go() : player.video.addEventListener("loadeddata", go, {once:true}); return; }
+  if (!party.remoteLoad) partySendLoad();
+}
+function partyBurst(emoji, name){
+  const host = (player && player.box) || document.body;
+  const b = el("div",{class:"pburst",text:emoji}); b.style.left = (20 + Math.random()*60) + "%";
+  if (name) b.title = name; host.append(b); setTimeout(() => b.remove(), 2600);
+}
+function paintParty(){
+  let pill = document.getElementById("partyPill");
+  if (!party.code){ if (pill) pill.remove(); const pn = document.getElementById("partyPanel"); if (pn) pn.remove(); return; }
+  if (!pill){ pill = el("button",{id:"partyPill",onclick:()=>{ party.open = !party.open; paintParty(); }}); document.body.append(pill); }
+  pill.replaceChildren(el("span",{class:"pdot"+(partyOn()?" on":"")}), el("span",{text:`Party ${party.code}`}), el("div",{class:"pavs"}, party.members.slice(0,5).map(p => avatar(p, 22))));
+  let pn = document.getElementById("partyPanel");
+  if (!party.open){ if (pn) pn.remove(); return; }
+  const links = partyLink();
+  const log = el("div",{class:"pchat"}, party.chat.length ? party.chat.map(c => el("div",{}, el("b",{text:c.name + ": "}), document.createTextNode(c.text))) : el("div",{class:"muted",text:"Say hi 👋"}));
+  const inp = el("input",{placeholder:"Message…",maxlength:"300"});
+  inp.addEventListener("keydown", e => { e.stopPropagation(); if (e.key === "Enter" && inp.value.trim()){ partySend({t:"chat", text:inp.value.trim()}); inp.value = ""; } });
+  const copy = (t, w) => navigator.clipboard.writeText(t).then(() => toast(w + " copied"), () => toast("Couldn't copy"));
+  const panel = el("div",{id:"partyPanel"},
+    el("div",{style:{display:"flex",alignItems:"center",gap:"8px"}}, el("b",{style:{flex:1},text:"👥 Watch party"}), el("span",{class:"muted",style:{fontSize:"12px"},text:partyOn() ? "connected" : "reconnecting…"})),
+    el("div",{class:"pcode"}, el("span",{text:party.code}), el("button",{class:"btn ghost sm",text:"Copy link",onclick:()=>copy(links.mac + (links.web ? "\n" + links.web : ""), "Party link")})),
+    el("div",{class:"muted",style:{fontSize:"12px"},text:"Friends open the link, or tap Join party and type the code. Play, pause and seeking stay in sync for everyone."}),
+    el("div",{class:"pmem"}, party.members.map(p => el("div",{title:p.name}, avatar(p, 30), el("span",{text:p.id === party.you ? p.name + " (you)" : p.name})))),
+    log, inp,
+    el("div",{class:"preact"}, ["😂","😮","😱","❤️","👏","🔥","🍿"].map(e => el("button",{text:e,onclick:()=>partySend({t:"react", emoji:e})}))),
+    el("button",{class:"btn danger sm",style:{marginTop:"8px"},text:"Leave party",onclick:()=>partyLeave()}));
+  if (pn) pn.replaceWith(panel); else document.body.append(panel);
+  log.scrollTop = log.scrollHeight;
+}
+function partyDialog(){
+  if (party.code){ party.open = true; return paintParty(); }
+  return new Promise(resolve => {
+    const code = el("input",{placeholder:"Party code, e.g. K7QF2M",style:{width:"100%",textTransform:"uppercase"},maxlength:"10"});
+    const done = () => { ov.remove(); resolve(); };
+    const ov = el("div",{class:"modal"}, el("div",{class:"panel",style:{width:"min(420px,92vw)"}},
+      el("h2",{style:{marginTop:0},text:"👥 Watch party"}),
+      el("p",{class:"muted",style:{marginTop:0},text:"Watch together from different places. Everyone stays in sync, with chat and reactions."}),
+      el("button",{class:"btn",style:{width:"100%"},text:player ? "Start a party with what's playing" : "Start a new party",onclick:()=>{ done(); partyStart(); }}),
+      el("div",{class:"muted",style:{textAlign:"center",margin:"12px 0",fontSize:"13px"},text:"or join one"}), code,
+      el("div",{style:{display:"flex",gap:"8px",justifyContent:"flex-end",marginTop:"14px"}}, el("button",{class:"btn ghost",text:"Cancel",onclick:done}), el("button",{class:"btn",text:"Join",onclick:()=>{ done(); partyJoin(code.value); }}))));
+    code.addEventListener("keydown", e => { e.stopPropagation(); if (e.key === "Enter"){ done(); partyJoin(code.value); } });
+    ov.addEventListener("click", e => { if (e.target === ov) done(); });
+    document.body.append(ov); setTimeout(() => code.focus(), 0);
+  });
 }
 
 /* ---------------- settings page ---------------- */
@@ -1822,11 +2108,16 @@ if (window.taeflix && window.taeflix.updates) window.taeflix.updates.onAvailable
 (async () => {
   main.append(el("div",{}, el("span",{class:"spin"}), " Starting…"));
   await ensureDefaults();
+  const inv = !window.TF_WEB && location.hash.match(/invite=([A-Za-z0-9_-]+)/);
+  if (inv){ history.replaceState(null, "", location.pathname); await acceptInvite(inv[1]); sessionStorage.setItem("tf_picked","1"); }
+  const pj = !window.TF_WEB && location.hash.match(/party=([A-Za-z0-9]+)/);
+  if (pj){ history.replaceState(null, "", location.pathname); setTimeout(() => partyJoin(pj[1]), 500); }
+  if (window.taeflix && window.taeflix.onDeepLink) window.taeflix.onDeepLink(d => d.kind === "party" ? partyJoin(d.code) : acceptInvite(d.code));
   try{ route = JSON.parse(decodeURIComponent(location.hash.slice(1))) || {name:"home"}; }catch(e){ route = {name:"home"}; }
   if (profiles.length > 1 && !sessionStorage.getItem("tf_picked")) route = {name:"profiles"};
   render();
 })();
 </script>
-<script src="web.js?v=202612202230"></script>
+<script src="web.js?v=202612202247"></script>
 </body>
 </html>
