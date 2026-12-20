@@ -1,6 +1,6 @@
 /* TaeFlix web service worker: keeps the app itself available offline and quick to open.
    It only ever touches TaeFlix's own files. Catalogues, posters and video are never cached here. */
-const VERSION = "202612202337";
+const VERSION = "202612202353";
 const SHELL = ["./", "index.html", "mobile.css", "web.js", "web-pre.js", "manifest.webmanifest", "icons/icon-192.png", "icons/apple-touch-icon.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open("tf-" + VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== "tf-" + VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim())); });

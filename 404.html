@@ -285,7 +285,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="TaeFlix">
 <meta name="referrer" content="no-referrer">
-<link rel="stylesheet" href="mobile.css?v=202612202337">
+<link rel="stylesheet" href="mobile.css?v=202612202353">
 </head>
 <body>
 <div id="ambient"></div>
@@ -306,7 +306,7 @@
 </div>
 
 <!-- TF-ACCOUNT START: master login + sync (owned by the account thread; server in server/) -->
-<script src="web-pre.js?v=202612202337"></script>
+<script src="web-pre.js?v=202612202353"></script>
 <script>
 /* ---------------- TaeFlix account: master login + sync ----------------
  * Loaded before the main app script (inlined into index.html between the TF-ACCOUNT markers).
@@ -325,6 +325,15 @@
   const rawSet = Storage.prototype.setItem, rawRemove = Storage.prototype.removeItem;
 
   let session = null; try { session = JSON.parse(store().getItem("tf_accountSession")); } catch (e) {}
+  // "Sign in with your phone": a TV's QR code opens this app with #pair=CODE. Keep the code until it's approved.
+  function takePairCode(){
+    const m = location.hash.match(/pair=([A-Za-z0-9-]{4,12})/); if (!m) return false;
+    sessionStorage.setItem("tf_pendingPair", m[1]);
+    try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {}
+    return true;
+  }
+  takePairCode();
+  window.addEventListener("hashchange", e => { if (takePairCode()){ e.stopImmediatePropagation(); handlePendingPair(); } });   // app already open
   let state = { cursor: 0, dirty: {} }; try { state = Object.assign(state, JSON.parse(localStorage.getItem("tf_syncState")) || {}); } catch (e) {}
   let applying = false, pushTimer = null, lastSync = 0, syncing = null;
 
@@ -469,7 +478,12 @@
       .tfgate .links button{background:none;border:0;color:var(--accent2,#2dd4bf);cursor:pointer;font-size:14px;padding:4px 0}
       .tfgate .links button.off{color:var(--muted,#7f97a0)}
       .tfgate a{color:var(--accent2,#2dd4bf)}
-      .tfgate .err{color:#fb7185;font-size:14px;min-height:20px;margin-top:10px}`));
+      .tfgate .err{color:#fb7185;font-size:14px;min-height:20px;margin-top:10px}
+      .tfgate .tfwrap{display:flex;gap:22px;align-items:stretch;justify-content:center;flex-wrap:wrap;width:100%}
+      .tfgate .tfpair{max-width:340px;display:flex;flex-direction:column;align-items:center;text-align:center}
+      .tfgate .tfpair img{width:200px;height:200px;border-radius:14px;background:#fff;padding:10px;box-sizing:border-box;margin:6px 0 14px}
+      .tfgate .tfcode{font:800 34px/1.1 ui-monospace,Menlo,monospace;letter-spacing:.12em;color:var(--accent2,#2dd4bf);margin:4px 0 10px}
+      .tfgate .tfpair small{color:var(--muted,#7f97a0);font-size:13px;line-height:1.45}`));
   }
   function showGate(mode){
     if (!document.body){ document.addEventListener("DOMContentLoaded", () => showGate(mode)); return; }
@@ -510,10 +524,63 @@
       h("h1", { text: create ? "Create your TaeFlix account" : reset ? "Reset master password" : "Welcome to TaeFlix" }),
       h("p", { text: create ? "This is the one master account for your household. Everyone gets their own profile and PIN after you sign in." : reset ? "This signs every device out. Sign back in with the new password." : "Sign in with the master account. Then pick your profile." }),
       form, h("div", { class: "links" }, forgot, createLink, skip)));
+    if (window.TF_TV && !create && !reset){                 // TVs: sign in by scanning a QR code with a phone
+      const card = gate.firstChild; gate.replaceChildren(h("div", { class: "tfwrap" }, card, pairCard(gate)));
+    }
     document.body.append(gate);
     if (create || reset) createLink.style.display = "";
     else call("/api/status", { noSignout: true }).then(s => { if (s.signupOpen) createLink.style.display = ""; }).catch(() => {});
     setTimeout(() => (setup || login).focus(), 50);
+  }
+
+  /* ---------- sign in a TV from a phone ---------- */
+  const PAIR_URL = (window.TF_PAIR_URL || "https://bluelagoonfm.github.io/taeflix-web/").replace(/#.*$/, "");
+  const fmtCode = c => c.slice(0, 3) + "-" + c.slice(3);
+  function pairCard(gate){
+    const img = h("img", { alt: "" }), code = h("div", { class: "tfcode", text: "······" });
+    const note = h("small", { text: "Getting a code…" });
+    const card = h("div", { class: "tfcard tfpair" },
+      h("h1", { text: "Or use your phone" }),
+      h("p", { text: "Scan this with your phone's camera and sign in there. The TV signs in by itself." }), img, code, note);
+    let p = null, timer = null;
+    async function start(){
+      try {
+        p = await call("/api/pair/start", { method: "POST", noSignout: true, body: { device: "Fire TV" } });
+        const url = PAIR_URL + "#pair=" + p.code;
+        if (window.TF_QR){ img.src = window.TF_QR(url); img.style.display = ""; } else img.style.display = "none";
+        code.textContent = fmtCode(p.code);
+        note.textContent = "No camera? Open " + PAIR_URL.replace(/^https:\/\//, "") + " on your phone or the Mac app, then Settings › Sign in a TV, and enter this code.";
+        clearTimeout(timer); timer = setTimeout(poll, 3000);
+      } catch (e){ note.textContent = "Can't reach the TaeFlix server. Retrying…"; clearTimeout(timer); timer = setTimeout(start, 8000); }
+    }
+    async function poll(){
+      if (!gate.isConnected) return;                        // signed in another way or skipped
+      try {
+        const r = await call("/api/pair/poll", { method: "POST", noSignout: true, body: { id: p.id, secret: p.secret } });
+        if (r.status === "ok"){ note.textContent = "Signed in ✓ Loading your profiles…"; rawRemove.call(localStorage, "tf_accountSkip"); return afterSignIn(r, true); }
+        timer = setTimeout(poll, 3000);
+      } catch (e){ if (/expired/i.test(e.message)) start(); else timer = setTimeout(poll, 6000); }
+    }
+    start();
+    return card;
+  }
+  async function approvePair(code){
+    code = String(code || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+    if (code.length !== 6){ toastSafe("Enter the 6-character code shown on the TV."); return false; }
+    try {
+      const info = await call("/api/pair/info", { method: "POST", body: { code } });
+      if (info.used){ toastSafe("That TV is already signed in."); return true; }
+      if (!confirm(`Sign in ${info.device || "the TV"} (code ${fmtCode(code)}) with your TaeFlix account?`)) return false;
+      await call("/api/pair/approve", { method: "POST", body: { code } });
+      toastSafe("TV signed in ✓ It will show your profiles in a few seconds.", 5000);
+      return true;
+    } catch (e){ toastSafe(e.message, 5000); return false; }
+  }
+  function handlePendingPair(){
+    const code = sessionStorage.getItem("tf_pendingPair"); if (!code) return;
+    if (!session){ showGate(); return; }                    // sign in on the phone first; the code waits
+    sessionStorage.removeItem("tf_pendingPair");
+    setTimeout(() => approvePair(code), 600);
   }
 
   /* ---------- Account panel at the top of Settings ---------- */
@@ -534,6 +601,10 @@
         h("button", { class: "btn ghost", text: "Sync now", onclick: async e => { e.target.disabled = true; try { await sync(); toastSafe("Synced"); status.textContent = "Synced just now"; } catch (ex){ toastSafe("Sync failed: " + ex.message, 5000); } e.target.disabled = false; } }),
         h("button", { class: "btn ghost", text: "Sign out of this device", onclick: async () => { if (!confirm("Sign out of TaeFlix on this device?")) return; try { await call("/api/logout", { method: "POST" }); } catch (e) {} signedOut(); } }),
         status));
+    const tvCode = h("input", { type: "text", autocomplete: "off", autocapitalize: "characters", placeholder: "Code on the TV, e.g. K7Q-4MX", style: { maxWidth: "260px" } });
+    box.append(h("h2", { text: "Sign in a TV" }),
+      h("p", { class: "muted", style: { marginTop: 0 }, text: "On the TV's sign-in screen, scan the QR code with your phone, or type its code here." }),
+      h("div", { class: "formrow" }, tvCode, h("button", { class: "btn ghost", text: "Sign in TV", onclick: async () => { if (await approvePair(tvCode.value)) tvCode.value = ""; } })));
     if (owner){
       const key = h("input", { type: "password", autocomplete: "off", placeholder: "Paste your TorBox API key" });
       const tbStatus = h("p", { class: "muted", text: "Checking…" });
@@ -564,7 +635,8 @@
       const orig = render;
       render = function(){ const r = orig.apply(this, arguments); try { if (route && route.name === "settings") setTimeout(accountPanel, 0); } catch (e) {} return r; };
     }
-    if (!session){ if (!localStorage.getItem("tf_accountSkip")) showGate(); return; }
+    if (!session){ if (!localStorage.getItem("tf_accountSkip") || sessionStorage.getItem("tf_pendingPair")) showGate(); return; }
+    handlePendingPair();
     // Signed in: refresh from the server now, then keep syncing quietly.
     sync().catch(() => {});
     setInterval(() => { if (document.visibilityState === "visible") sync().catch(() => {}); }, 60000);
@@ -574,7 +646,7 @@
 
   // For a forgotten profile PIN: ask for the master password, then clear the PIN.
   async function verifyMaster(password){ if (!session) return false; try { await call("/api/verify-password", { method: "POST", body: { password } }); return true; } catch (e) { toastSafe(e.message, 4000); return false; } }
-  window.TFAccount = { api: API, get session(){ return session; }, sync, showGate, verifyMaster, signOut: () => signedOut() };
+  window.TFAccount = { api: API, get session(){ return session; }, sync, showGate, verifyMaster, approvePair, signOut: () => signedOut() };
 })();
 </script>
 <!-- TF-ACCOUNT END -->
@@ -2473,6 +2545,6 @@ if (window.taeflix && window.taeflix.updates) window.taeflix.updates.onAvailable
   render();
 })();
 </script>
-<script src="web.js?v=202612202337"></script>
+<script src="web.js?v=202612202353"></script>
 </body>
 </html>
