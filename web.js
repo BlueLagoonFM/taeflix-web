@@ -341,6 +341,37 @@ function managedPanel(){
   setTimeout(() => clearInterval(wait), 60000);
 })();
 
+/* ---------- "type from your phone": this phone sends text to an Xbox that showed a QR code ---------- */
+(function pendingType(){
+  const code = sessionStorage.getItem("tf_pendingType");
+  if (!code) return;
+  sessionStorage.removeItem("tf_pendingType");
+  const api = (window.TF_ACCOUNT_URL || "https://taeflix-account.taeflix-47a755.workers.dev").replace(/\/+$/, "");
+  const box = el("textarea",{rows:3,placeholder:"Type or paste here",autocomplete:"off",autocapitalize:"off",spellcheck:"false",style:{width:"100%",boxSizing:"border-box",fontSize:"16px"}});
+  const msg = el("div",{class:"tfwhy",style:{display:"none"}});
+  const send = el("button",{class:"btn",text:"Send to TV",onclick:async () => {
+    if (!box.value.trim()) return box.focus();
+    send.disabled = true; send.textContent = "Sending…";
+    try{
+      const r = await fetch(api + "/api/type/send", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({code, text:box.value})});
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || "Couldn't send it");
+      msg.className = "tfwhy"; msg.textContent = "Sent ✓ It's on the TV now. You can close this.";
+      box.value = "";
+    }catch(e){ msg.className = "tfwhy bad"; msg.textContent = /fetch|network/i.test(e.message) ? "Can't reach the TaeFlix server. Check your internet." : e.message; }
+    msg.style.display = ""; send.disabled = false; send.textContent = "Send to TV";
+  }});
+  const paste = navigator.clipboard && navigator.clipboard.readText ? el("button",{class:"btn ghost sm",text:"Paste",onclick:async () => { try{ box.value = await navigator.clipboard.readText(); }catch(e){} }}) : null;
+  const ov = el("div",{class:"modal tfmodal",style:{zIndex:"10050"}}, el("div",{class:"tfsheet panel"},     // above the sign-in screen: no account needed for this
+    el("div",{class:"grab"}),
+    el("h2",{style:{margin:"0 0 4px"},text:"Type on your TV"}),
+    el("div",{class:"muted",style:{fontSize:"13px",marginBottom:"8px"},text:"Whatever you send goes into the box that's selected on the TV (code " + code.toUpperCase() + ")."}),
+    box, msg,
+    el("div",{class:"tfsheet-foot"}, paste, el("button",{class:"btn ghost sm",text:"Close",onclick:() => ov.remove()}), send)));
+  const show = () => { document.body.append(ov); setTimeout(() => box.focus(), 50); };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", show); else setTimeout(show, 300);
+})();
+
 /* ---------- small things ---------- */
 // keep the browser's own address bar colour in step with the theme
 const _applyTheme = applyTheme;

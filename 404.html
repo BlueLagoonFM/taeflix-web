@@ -294,7 +294,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="TaeFlix">
 <meta name="referrer" content="no-referrer">
-<link rel="stylesheet" href="mobile.css?v=202612210858">
+<link rel="stylesheet" href="mobile.css?v=202612211330">
 </head>
 <body>
 <div id="ambient"></div>
@@ -315,7 +315,7 @@
 </div>
 
 <!-- TF-ACCOUNT START: master login + sync (owned by the account thread; server in server/) -->
-<script src="web-pre.js?v=202612210858"></script>
+<script src="web-pre.js?v=202612211330"></script>
 <script>
 /* ---------------- TaeFlix account: master login + sync ----------------
  * Loaded before the main app script (inlined into index.html between the TF-ACCOUNT markers).
@@ -511,7 +511,7 @@
     const form = h("form", { onsubmit: async e => {
       e.preventDefault(); err.textContent = ""; go.disabled = true; go.textContent = create ? "Creating…" : reset ? "Saving…" : "Signing in…";
       try {
-        const device = (window.taeflix ? "Mac app" : window.TF_TV ? "Fire TV" : "Web app") + " · " + (navigator.platform || "");
+        const device = (window.taeflix ? "Mac app" : window.TF_TV ? (window.TF_TV_NAME || "Fire TV") : "Web app") + " · " + (navigator.platform || "");
         const data = await call(create ? "/api/signup" : reset ? "/api/reset" : "/api/login", { method: "POST", noSignout: true, body: { login: login.value.trim(), password: pw.value, name: name && name.value.trim(), setupCode: setup && setup.value.trim(), code: setup && setup.value.trim(), device } });
         rawRemove.call(localStorage, "tf_accountSkip");
         go.textContent = "Loading your profiles…";
@@ -554,7 +554,7 @@
     let p = null, timer = null;
     async function start(){
       try {
-        p = await call("/api/pair/start", { method: "POST", noSignout: true, body: { device: "Fire TV" } });
+        p = await call("/api/pair/start", { method: "POST", noSignout: true, body: { device: window.TF_TV_NAME || "Fire TV" } });
         const url = PAIR_URL + "#pair=" + p.code;
         if (window.TF_QR){ img.src = window.TF_QR(url); img.style.display = ""; } else img.style.display = "none";
         code.textContent = fmtCode(p.code);
@@ -1653,10 +1653,11 @@ async function loadStreams(box, type, videoId, meta, video){
     // cached first, then higher resolution, then each addon's own order
     const preferInApp = !enginePort && (prefPlayer() === "builtin" || (prefPlayer() === "auto" && !extPlayers.iina && !extPlayers.vlc));
     rows.sort((a,b) => (b.info.cached - a.info.cached) || (preferInApp ? (b.info.inApp - a.info.inApp) : 0) || (b.info.res - a.info.res) || (a.i - b.i));
-    let shown = 0, hiddenQ = 0, hiddenL = 0;
+    let shown = 0, hiddenQ = 0, hiddenL = 0, hiddenD = 0;
     const mx = effMaxQ(), mn = LS.get("minQ",0);
     for (const {r, s, info: si, L} of rows){
         if (cachedOnly && !si.cached) continue;
+        if (si.hide) { hiddenD++; continue; }          // a device layer (e.g. Xbox) marks streams it can't play
         if (!langMatch(L, langPref)) { hiddenL++; continue; }
         if ((mx && si.res > mx) || (mn && si.res && si.res < mn)) { hiddenQ++; continue; }
         if (++shown > 150) break;
@@ -1683,6 +1684,7 @@ async function loadStreams(box, type, videoId, meta, video){
         frag.append(row);
     }
     if (hiddenL) frag.append(el("div",{class:"muted",style:{fontSize:"12px",padding:"4px 2px"}}, `${hiddenL} stream${hiddenL>1?"s":""} in other languages hidden. `, el("button",{class:"btn ghost sm",text:"Show all languages",onclick:()=>{ langPref = "any"; LS.set(langKey, "any"); draw(); }})));
+    if (hiddenD) frag.append(el("div",{class:"muted",style:{fontSize:"12px",padding:"4px 2px"},text:`${hiddenD} stream${hiddenD>1?"s":""} this ${window.TF_TV_NAME || "device"} can't play ${hiddenD>1?"are":"is"} hidden.`}));
     if (hiddenQ) frag.append(el("div",{class:"muted",style:{fontSize:"12px",padding:"4px 2px"},text:`${hiddenQ} stream${hiddenQ>1?"s":""} hidden by your quality filter.`}));
     if (!shown && rows.length && cachedOnly) frag.append(el("div",{class:"muted",text:"No instant streams. Untick “Instant (cached) only” to see all."}));
     list.replaceChildren(frag);
@@ -1701,7 +1703,7 @@ async function fetchBestStream(type, videoId, prev){
   const lists = await Promise.all(srcs.map(a => addonReq(a,"stream",type,videoId,null).then(r => (r.streams||[]).map((s,i) => ({s, i, src:a.manifest.id, info:streamInfo(s)}))).catch(()=>[])));
   const mx = effMaxQ(), mn = LS.get("minQ",0);
   const want = prev && prev.res ? prev.res : 1080;
-  const cand = lists.flat().filter(x => safeUrl(x.s.url) && !((mx && x.info.res > mx) || (mn && x.info.res && x.info.res < mn)));
+  const cand = lists.flat().filter(x => safeUrl(x.s.url) && !x.info.hide && !((mx && x.info.res > mx) || (mn && x.info.res && x.info.res < mn)));
   const meta = (player && player.meta) || null, anime = isAnimeMeta(meta) || String(videoId).startsWith("kitsu:");
   const pref = LS.get(anime ? "langAnime" : "langPref", "any");
   cand.forEach(x => x.lang = langMatch(streamLangs(x.s, anime), pref) ? 1 : 0);
@@ -2879,6 +2881,6 @@ if (window.taeflix && window.taeflix.updates) window.taeflix.updates.onAvailable
   render();
 })();
 </script>
-<script src="web.js?v=202612210858"></script>
+<script src="web.js?v=202612211330"></script>
 </body>
 </html>
