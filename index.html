@@ -59,6 +59,14 @@
   .hero .in .poster{width:190px;flex:0 0 190px}
   .hero h1{font-size:32px;margin:0 0 6px}
   .chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+  .aibox{margin:0 0 18px}
+  .aibox .aihead{margin-bottom:10px}
+  .aibox .airow{display:flex;gap:8px;flex-wrap:wrap}
+  .aibox .aiinp{flex:1;min-width:220px}
+  .aibox .aichip{cursor:pointer;border:1px solid transparent;color:inherit;font:inherit;font-size:12px}
+  .aibox .aichip:hover{border-color:var(--accent)}
+  .aibox .aistatus{margin:14px 0 12px;font-size:14px}
+  .card .why{font-size:11.5px;line-height:1.35;color:var(--muted);margin-top:3px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
   .chip{background:var(--chip);border-radius:999px;padding:3px 10px;font-size:12px}
   .desc{max-width:720px;color:var(--text2)}
   .cols{display:grid;grid-template-columns:minmax(260px,360px) 1fr;gap:20px}
@@ -286,7 +294,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="TaeFlix">
 <meta name="referrer" content="no-referrer">
-<link rel="stylesheet" href="mobile.css?v=202612210849">
+<link rel="stylesheet" href="mobile.css?v=202612210858">
 </head>
 <body>
 <div id="ambient"></div>
@@ -307,7 +315,7 @@
 </div>
 
 <!-- TF-ACCOUNT START: master login + sync (owned by the account thread; server in server/) -->
-<script src="web-pre.js?v=202612210849"></script>
+<script src="web-pre.js?v=202612210858"></script>
 <script>
 /* ---------------- TaeFlix account: master login + sync ----------------
  * Loaded before the main app script (inlined into index.html between the TF-ACCOUNT markers).
@@ -1175,6 +1183,7 @@ function homeRowDefs(){
     const r = rowShell("Your watchlist", null, ()=>go("library")); main.append(r.head, r.row); r.fill(wl);
   }});
   defs.push({id:"because", label:"Because you watched…", render: renderBecause});
+  defs.push({id:"ai", label:"✨ Picked for you (AI)", render: renderAiRow});
   defs.push({id:"collections", label:"Franchises & collections", render: renderCollectionsRow});
   if (tmdbKey()) [["movie","day","Trending movies today"],["tv","day","Trending series today"],["movie","week","Trending movies this week"],["tv","week","Trending series this week"]].forEach(([k,w,label]) =>
     defs.push({id:`tmdb_${k}_${w}`, label, render(){ const r = rowShell(label, "TMDB · updates every few hours"); main.append(r.head, r.row); tmdbRow(k,w).then(ms => { ms.forEach(m => loadedPool.set(m.id, m)); r.fill(ms); }).catch(r.fail); }}));
@@ -1263,9 +1272,124 @@ async function renderBecause(){
 }
 function hasStreamAddon(){ return addons.some(a => a.manifest && supportsResource(a.manifest,"stream")); }
 
+/* ---------------- AI discover ----------------
+   "For you" picks from this profile's watch history, and "Ask AI" for a plain-English request.
+   The account server asks Cloudflare Workers AI (free, no key to paste); we only send titles.
+   Every answer is matched to a real Cinemeta title, so anything the AI invents just drops out. */
+const AI_EXAMPLES = ["Cosy mystery series for a rainy weekend","Mind-bending sci-fi like Inception","Feel-good comedies under 2 hours","Dark crime dramas with a twist","Animated films the whole family will love","Short series I can finish in a weekend"];
+function aiReady(){ return !!(window.TFAccount && TFAccount.session && TFAccount.session.token); }
+function aiKids(){ return typeof isKids === "function" ? isKids() : false; }   // Kids profiles (other branch) get family-only picks
+const aiSafe = ms => typeof kidsFilter === "function" && aiKids() ? kidsFilter(ms) : ms;
+function aiTaste(){
+  const items = Object.values(library);
+  const yr = x => x.year || (String(x.releaseInfo||"").match(/\d{4}/)||[])[0];
+  const history = items.filter(x => x.progress).sort((a,b)=>b.progress.at-a.progress.at).slice(0,40)
+    .map(x => ({name:x.name, type:x.type, year:yr(x), finished: !!(x.progress.d && x.progress.t > x.progress.d*0.9) || !!(x.watched && Object.keys(x.watched).length)}));
+  const watchlist = items.filter(x => x.list && !x.progress).sort((a,b)=>(b.listAt||b.added||0)-(a.listAt||a.added||0)).slice(0,20).map(x => ({name:x.name, type:x.type, year:yr(x), liked:true}));
+  return {history, watchlist};
+}
+async function aiAsk(body){
+  const s = TFAccount.session;
+  const r = await fetch(TFAccount.api + "/api/ai/discover", {method:"POST", headers:{"Content-Type":"application/json", Authorization:"Bearer "+s.token}, body:JSON.stringify(body)});
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || ("HTTP " + r.status));
+  return d;
+}
+const aiNorm = s => String(s||"").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g,"").replace(/&/g,"and").replace(/^the\s+/,"").replace(/[^a-z0-9]+/g,"");
+async function aiResolve(it){
+  const cm = addons.find(a => a.manifest.id === "com.linvo.cinemeta"); if (!cm) return null;
+  const tryType = async t => {
+    let res; try{ res = await addonReq(cm,"catalog",t,"top","search="+encodeURIComponent(it.title)); }catch(e){ return null; }
+    const ms = (res.metas||[]).slice(0,10), want = aiNorm(it.title);
+    const yearOf = m => +(String(m.releaseInfo||m.year||"").match(/\d{4}/)||[])[0] || 0;
+    const score = m => (aiNorm(m.name) === want ? 10 : aiNorm(m.name).includes(want) || want.includes(aiNorm(m.name)) ? 4 : 0)
+      + (it.year && yearOf(m) ? Math.max(0, 6 - Math.abs(yearOf(m) - it.year) * 2) : 0) + (m.poster ? 1 : 0);
+    const best = ms.map(m => ({m, s:score(m)})).sort((a,b)=>b.s-a.s)[0];
+    return best && best.s >= 8 ? {...best.m, type:t} : null;
+  };
+  return (await tryType(it.type)) || (await tryType(it.type === "series" ? "movie" : "series"));
+}
+async function aiResolveAll(items, onEach){
+  const out = new Array(items.length); let i = 0;
+  await Promise.all(Array.from({length:6}, async () => { while (i < items.length){ const k = i++; out[k] = await aiResolve(items[k]); if (onEach) onEach(); } }));
+  const seen = new Set(Object.keys(library).filter(id => library[id].progress)), res = [];
+  out.forEach((m, k) => { if (m && !seen.has(m.id)){ seen.add(m.id); res.push({...m, aiWhy: items[k].why}); } });
+  return aiSafe(res);
+}
+function aiCard(m){
+  const c = card(m, m.type);
+  if (m.aiWhy) c.append(el("div",{class:"why",text:m.aiWhy}));
+  return c;
+}
+async function aiPicks(force){
+  const key = "aiPicks_" + activeProfile;
+  if (!force){ try{ const c = JSON.parse(sessionStorage.getItem("tf_"+key)); if (c && Date.now() - c.at < 6*3600e3 && c.metas.length) return c; }catch(e){} }
+  const t = aiTaste();
+  const d = await aiAsk({mode:"foryou", count:18, kids:aiKids(), ...t});
+  const metas = await aiResolveAll(d.items);
+  const c = {at:Date.now(), intro:d.intro, metas};
+  try{ sessionStorage.setItem("tf_"+key, JSON.stringify(c)); }catch(e){}
+  return c;
+}
+function renderAiRow(){
+  if (!aiReady()) return;
+  const r = rowShell("✨ Picked for you", "AI · from your watch history", ()=>go("discover",{ai:"foryou"}));
+  main.append(r.head, r.row);
+  aiPicks(false).then(c => { const f = document.createDocumentFragment(); c.metas.forEach(m => { loadedPool.set(m.id, m); f.append(aiCard(m)); }); r.row.replaceChildren(f); if (!r.row.children.length) r.row.append(el("span",{class:"muted",text:"Watch a few things and I'll learn your taste."})); }).catch(r.fail);
+}
+function aiPanel(r){
+  const box = el("div",{class:"panel aibox"});
+  const results = el("div",{});
+  if (!aiReady()){
+    box.append(el("b",{text:"✨ Ask AI "}), el("span",{class:"muted",text:"Sign in to your TaeFlix account to get AI picks and describe-what-you-want search."}));
+    return box;
+  }
+  const inp = el("input",{type:"search",class:"aiinp",placeholder:"Describe what you feel like… e.g. “a heist movie with a great twist”",value:r.ai && r.ai !== "foryou" ? r.ai : ""});
+  const typeSel = el("select",{}, el("option",{value:"",text:"Movies & series"}), el("option",{value:"movie",text:"Movies only"}), el("option",{value:"series",text:"Series only"}));
+  if (r.aiType) typeSel.value = r.aiType;
+  const askBtn = el("button",{class:"btn",text:"✨ Ask"});
+  const forBtn = el("button",{class:"btn ghost",text:"🎯 For you"});
+  const ask = () => { const q = inp.value.trim(); if (q.length < 2) return inp.focus(); go("discover",{...r, ai:q, aiType:typeSel.value||undefined}); };
+  askBtn.addEventListener("click", ask);
+  inp.addEventListener("keydown", e => { if (e.key === "Enter") ask(); });
+  forBtn.addEventListener("click", () => go("discover",{...r, ai:"foryou", aiType:undefined, _t:Date.now()}));
+  box.append(
+    el("div",{class:"aihead"}, el("b",{text:"✨ Ask AI"}), el("span",{class:"muted",text: aiKids() ? " Kids profile: only family-friendly picks." : " Picks real titles from what you describe, tuned to what you've watched."})),
+    el("div",{class:"airow"}, inp, typeSel, askBtn, forBtn),
+    el("div",{class:"chips"}, AI_EXAMPLES.map(x => el("button",{class:"chip aichip",text:x,onclick:()=>{ inp.value = x; ask(); }}))),
+    results);
+  if (!r.ai) return box;
+  const status = el("div",{class:"muted aistatus"}, el("span",{class:"spin"}), r.ai === "foryou" ? " Looking through your watch history…" : " Thinking about “" + r.ai + "”…");
+  const grid = el("div",{class:"grid"});
+  const more = el("button",{class:"btn ghost sm",text:"More like this",style:{display:"none",margin:"14px 0 0"}});
+  results.append(status, grid, more);
+  const shown = [];
+  const run = async () => {
+    more.style.display = "none";
+    try{
+      let d;
+      if (r.ai === "foryou" && !shown.length && !r._t){ const c = await aiPicks(false); d = {intro:c.intro, metas:c.metas}; }
+      else {
+        const res = await aiAsk({mode: r.ai === "foryou" ? "foryou" : "ask", prompt: r.ai === "foryou" ? "" : r.ai, type: r.aiType || "", count:18, kids:aiKids(), avoid:shown, ...aiTaste()});
+        status.lastChild.textContent = " Finding posters…";
+        d = {intro:res.intro, metas: await aiResolveAll(res.items)};
+      }
+      const fresh = d.metas.filter(m => !grid.querySelector(`[data-id="${CSS.escape(m.id)}"]`));
+      fresh.forEach(m => { shown.push(m.name); const c = aiCard(m); c.dataset.id = m.id; grid.append(c); });
+      status.replaceChildren(d.intro ? el("span",{text:d.intro}) : "", fresh.length ? "" : el("span",{text:" Nothing new found. Try describing it differently."}));
+      more.style.display = fresh.length ? "inline-block" : "none";
+    }catch(e){ status.replaceChildren(el("span",{text:"Couldn't get AI picks: " + e.message})); }
+  };
+  more.addEventListener("click", () => { status.replaceChildren(el("span",{class:"spin"}), " Finding more…"); run(); });
+  run();
+  return box;
+}
+
 /* ---------------- discover ---------------- */
 function renderDiscover(r){
   main.append(topBar(), el("h1",{text:"Discover"}));
+  main.append(aiPanel(r));
+  if (r.ai) return;   // AI results take the page; the normal catalogs come back when the search is cleared
   const kids = isKids();
   const all = addons.flatMap(a => catalogsOf(a).map(c => ({a,c}))).filter(x => !kids || !/kitsu/.test(x.a.manifest.id));
   if (!all.length){ main.append(el("p",{class:"muted",text:"No catalogs installed."})); return; }
@@ -2755,6 +2879,6 @@ if (window.taeflix && window.taeflix.updates) window.taeflix.updates.onAvailable
   render();
 })();
 </script>
-<script src="web.js?v=202612210849"></script>
+<script src="web.js?v=202612210858"></script>
 </body>
 </html>
