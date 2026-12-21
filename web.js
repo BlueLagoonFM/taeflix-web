@@ -56,8 +56,16 @@ function storeHint(app){
 }
 
 /* can the phone's own browser play this? (best guess from the release name) */
+const HAS_MSE = !!(window.ManagedMediaSource || window.MediaSource);
+// needs TaeFlix's on-phone converter (MKV -> MP4 in the browser, Dolby/DTS sound converted)
+function needsConvert(info){
+  if (!info || !HAS_MSE || LS.get("converter", true) === false) return false;
+  if (IOS) return !!info.mkv;
+  return !!info.dolby;                 // Chrome plays plain MKV itself; Dolby/DTS sound needs converting
+}
 function browserVerdict(info){
   if (!info) return {ok:true};
+  if (needsConvert(info)) return {ok:true, conv:true, why:(info.mkv ? "MKV file: TaeFlix converts it on your phone as it plays (new). " : "Dolby/DTS sound: TaeFlix converts it on your phone as it plays (new). ") + "If it won't start, pick a player app."};
   if (IOS && info.mkv) return {ok:false, why:"This is an MKV file, which iPhone and iPad browsers can't play. Use a player app."};
   if (ANDROID && info.dolby) return {ok:false, why:"This file has Dolby/DTS sound, which is usually silent in Chrome. A player app is better."};
   if (!IOS && !ANDROID && info.dolby) return {ok:false, why:"Browsers can't play Dolby/DTS sound. A player app is better."};
@@ -79,7 +87,7 @@ function pickPlayer(o){
       el("h2",{style:{margin:"0 0 4px"},text:"Watch with…"}),
       el("div",{class:"muted",style:{fontSize:"13px",marginBottom:"10px"},text:o.title}),
       v.why ? el("div",{class:"tfwhy" + (v.ok ? "" : " bad"),text:v.why}) : null,
-      row(IOS ? "This phone's player" : ANDROID ? "Chrome's player" : "Browser player", "Plays right here, with TaeFlix subtitles.", "browser", v.ok && !v.why),
+      row(IOS ? "This phone's player" : ANDROID ? "Chrome's player" : "Browser player", "Plays right here, with TaeFlix subtitles.", "browser", v.ok && (!v.why || v.conv)),
       APPS.map((a, i) => row(a.name, a.note, a.id, !v.ok && i === 0)),
       el("div",{class:"tfsheet-foot"},
         el("label",{}, el("input",{type:"checkbox",onchange:e => remember = e.target.checked}), " Always use this"),
@@ -115,7 +123,56 @@ window.streamInfo = function(s){
 window.openPlayer = function(o){
   const r = _openPlayer(o);            // builds the player synchronously in the browser
   try{ adaptPlayer(o); }catch(e){ console.warn(e); }
+  if (player && needsConvert(o.info || _streamInfo(o.stream || {url:o.url}))) startConverter(o, player);
   return r;
+};
+let mkvMod = null;
+const loadMkv = () => mkvMod || (mkvMod = import("./mkv/tfmkv.js").catch(e => { mkvMod = null; throw e; }));
+async function startConverter(o, pl){
+  const video = pl.video, box = pl.box;
+  pl.converting = true;
+  video.pause(); video.removeAttribute("src"); video.load();
+  const loading = box.querySelector(".ploading"), label = loading && loading.querySelector(".muted");
+  const setLabel = t => { if (label && t) label.textContent = t; if (loading && t) loading.style.display = "flex"; };
+  setLabel("Loading converter…");
+  const lib = library[o.meta.id];
+  const resumeAt = lib && lib.progress && lib.progress.videoId === o.videoId && lib.progress.t > 30 && (!lib.progress.d || lib.progress.t < lib.progress.d - 60) ? lib.progress.t : 0;
+  try{
+    const m = await loadMkv();
+    if (!player || player !== pl) return;
+    const c = await m.play(video, o.url, {startAt: resumeAt, preferLang: (LS.get("subLang","eng")||"eng").slice(0,2),
+      onStatus: (t, err) => { if (err) showConvError(pl, o, err); else if (t) setLabel(t); }});
+    if (!player || player !== pl) return c.destroy();
+    pl.mkv = c;
+    video.play().catch(() => {});
+    if (c.audio.length > 1){
+      const sel = el("select",{class:"psel",title:"Audio track"}, c.audio.map(a => el("option",{value:a.i,text:[a.lang && a.lang !== "und" ? a.lang.toUpperCase() : "Track " + (a.i+1), String(a.codec||"").toUpperCase(), a.channels > 2 ? a.channels + "ch" : ""].filter(Boolean).join(" · "),selected:a.on?"selected":null})));
+      sel.addEventListener("change", () => { setLabel("Switching audio…"); c.setAudio(+sel.value).catch(e => showConvError(pl, o, e)); });
+      const ctl = box.querySelector(".pctl"); if (ctl) ctl.insertBefore(sel, ctl.querySelector(".pbtn[title^='Subtitles']") || ctl.lastChild);
+    }
+  }catch(e){
+    if (!player || player !== pl) return;
+    showConvError(pl, o, e);
+  }
+}
+function showConvError(pl, o, e){
+  console.warn("converter:", e);
+  pl.converting = false;
+  if (pl.mkv) { pl.mkv.destroy(); pl.mkv = null; }
+  // Chrome can still try the file itself (plain MKV plays there, maybe without Dolby sound)
+  if (!IOS && !pl.triedNative){ pl.triedNative = true; pl.video.src = o.url; pl.video.play().catch(() => {}); toast("Couldn't convert this one, playing it directly", 4000); return; }
+  const cors = e && e.name === "CorsError" || /doesn't let the browser|Failed to fetch|NetworkError|CORS/i.test(String(e && e.message));
+  const err = pl.box.querySelector(".err"), loading = pl.box.querySelector(".ploading");
+  if (loading) loading.style.display = "none";
+  err.style.display = "block";
+  pl.convMsg = () => [el("b",{text:"This file can't be converted on your phone."}),
+    el("p",{text:(cors ? "The video host won't let the browser read this file directly. " : (e && e.message ? e.message + " " : "")) + "Open it in a player app like " + (IOS ? "VLC or Infuse" : "VLC or MX Player") + " instead."})];
+  err.replaceChildren(...pl.convMsg());
+}
+const _closePlayer = closePlayer;
+window.closePlayer = function(noRender){
+  if (player && player.mkv){ try{ player.mkv.destroy(true); }catch(e){} player.mkv = null; }
+  return _closePlayer(noRender);
 };
 function adaptPlayer(o){
   if (!player) return;
@@ -170,6 +227,10 @@ function adaptPlayer(o){
   const err = box.querySelector(".err");
   new MutationObserver(() => {
     const p = err.querySelector("p");
+    if (player && player.box === box && p && /No sound\?|can't play this format/.test(p.textContent)){
+      if (player.converting){ err.style.display = "none"; return; }
+      if (player.convMsg){ err.replaceChildren(...player.convMsg()); return; }   // keep the converter's own explanation
+    }
     if (!p || p.dataset.tf) return;
     p.dataset.tf = "1";
     const apps = IOS ? "VLC or Infuse" : ANDROID ? "VLC or MX Player" : "VLC";
@@ -217,7 +278,10 @@ function playerPanel(){
       ? "iPhone's own player is fine for MP4 files. Most releases are MKV, which only a player app can open. VLC is free; Infuse also plays Dolby and DTS sound."
       : ANDROID ? "Chrome plays most files. For Dolby/DTS sound or odd formats, a player app such as VLC, MX Player or Just Player is better."
       : "The browser plays MP4 and most MKV files, but not Dolby/DTS sound. Video always comes straight from TorBox, never through a server."),
-    el("div",{class:"formrow"}, sel));
+    el("div",{class:"formrow"}, sel),
+    HAS_MSE ? el("label",{style:{display:"flex",gap:"10px",alignItems:"center",cursor:"pointer",marginTop:"6px"}},
+      el("input",{type:"checkbox",checked:LS.get("converter", true) !== false ? "" : null,style:{padding:0},onchange:e => { LS.set("converter", e.target.checked); toast("Saved"); }}),
+      el("span",{}, el("b",{text:"Play MKV and Dolby/DTS files here. "}), el("span",{class:"muted",text:"TaeFlix converts them on this phone as they play. Nothing goes through a server."}))) : null);
 }
 let installEvt = null;
 window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvt = e; });

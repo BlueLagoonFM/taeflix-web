@@ -285,7 +285,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="TaeFlix">
 <meta name="referrer" content="no-referrer">
-<link rel="stylesheet" href="mobile.css?v=202612202353">
+<link rel="stylesheet" href="mobile.css?v=202612210005">
 </head>
 <body>
 <div id="ambient"></div>
@@ -306,7 +306,7 @@
 </div>
 
 <!-- TF-ACCOUNT START: master login + sync (owned by the account thread; server in server/) -->
-<script src="web-pre.js?v=202612202353"></script>
+<script src="web-pre.js?v=202612210005"></script>
 <script>
 /* ---------------- TaeFlix account: master login + sync ----------------
  * Loaded before the main app script (inlined into index.html between the TF-ACCOUNT markers).
@@ -654,7 +654,7 @@
 "use strict";
 /* ---------------- storage ---------------- */
 /* Settings that belong to each profile; everything else (addons, TorBox key, caches) is shared */
-const PER_PROFILE = new Set(["library","theme","accent","subLang","subAuto","subSize","maxQ","minQ","player","cachedOnly","volume","muted","autoplay","homeOrder","homeHidden","spoilerFree","stats","subColor","subBg","customColors"]);
+const PER_PROFILE = new Set(["library","theme","accent","subLang","subAuto","subSize","maxQ","minQ","player","cachedOnly","volume","muted","autoplay","homeOrder","homeHidden","spoilerFree","stats","subColor","subBg","customColors","langPref","langAnime"]);
 let activeProfile = (() => { try{ return JSON.parse(localStorage.getItem("tf_activeProfile")); }catch(e){ return null; } })();
 const profKey = k => (PER_PROFILE.has(k) && activeProfile) ? `p_${activeProfile}_${k}` : k;
 const LS = {
@@ -1461,7 +1461,11 @@ async function loadStreams(box, type, videoId, meta, video){
       .map(([v,t]) => el("option",{value:v,text:t,selected:String(LS.get("minQ",0))===v?"selected":null})));
   maxQ.addEventListener("change", () => { LS.set("maxQ", +maxQ.value); draw(); });
   minQ.addEventListener("change", () => { LS.set("minQ", +minQ.value); draw(); });
-  const qRow = el("div",{style:{display:"flex",gap:"8px",flexWrap:"wrap",margin:"0 0 10px"}}, maxQ, minQ);
+  const anime = isAnimeMeta(meta), langKey = anime ? "langAnime" : "langPref";
+  let langPref = LS.get(langKey, "any");
+  const langSel = el("select",{class:"qsel",title:"Audio language"});
+  langSel.addEventListener("change", () => { langPref = langSel.value; LS.set(langKey, langPref); draw(); });
+  const qRow = el("div",{style:{display:"flex",gap:"8px",flexWrap:"wrap",margin:"0 0 10px"}}, maxQ, minQ, langSel);
   box.insertBefore(qRow, status);
   let drawQueued = false;
   const queueDraw = () => { if (drawQueued) return; drawQueued = true; requestAnimationFrame(() => { drawQueued = false; draw(); }); };
@@ -1476,15 +1480,25 @@ async function loadStreams(box, type, videoId, meta, video){
     for (const r of results){
       if (filter!=="all" && filter!==r.id) continue;
       if (r.err){ frag.append(el("div",{class:"muted",text:`${r.name}: ${r.err}`})); continue; }
-      r.streams.forEach((s, i) => rows.push({r, s, i, info: streamInfo(s)}));
+      r.streams.forEach((s, i) => rows.push({r, s, i, info: streamInfo(s), L: streamLangs(s, anime)}));
     }
+    // language menu: languages actually found in this list, with counts
+    const counts = {}; let nMulti = 0, nSubs = 0;
+    rows.forEach(({L}) => { L.langs.forEach(l => counts[l] = (counts[l]||0) + 1); if (L.multi) nMulti++; if (L.subs) nSubs++; });
+    const order = Object.keys(counts).sort((a,b) => (b===(anime?"ja":"en")) - (a===(anime?"ja":"en")) || counts[b] - counts[a]);
+    const opts = [["any", `Any language (${rows.length})`], ...order.map(l => [l, `${LANG_FLAG[l]||"🌐"} ${LANG_NAMES[l]||l} audio (${counts[l]})`])];
+    if (nMulti) opts.push(["multi", `Dual / multi audio (${nMulti})`]);
+    if (nSubs) opts.push(["subs", `Has subtitles (${nSubs})`]);
+    if (langPref !== "any" && !opts.some(o => o[0] === langPref)) opts.push([langPref, `${LANG_NAMES[langPref] || (langPref==="multi"?"Dual / multi audio":langPref==="subs"?"Has subtitles":langPref)} (0)`]);
+    langSel.replaceChildren(...opts.map(([v,t]) => el("option",{value:v,text:t,selected:v===langPref?"selected":null})));
     // cached first, then higher resolution, then each addon's own order
     const preferInApp = !enginePort && (prefPlayer() === "builtin" || (prefPlayer() === "auto" && !extPlayers.iina && !extPlayers.vlc));
     rows.sort((a,b) => (b.info.cached - a.info.cached) || (preferInApp ? (b.info.inApp - a.info.inApp) : 0) || (b.info.res - a.info.res) || (a.i - b.i));
-    let shown = 0, hiddenQ = 0;
+    let shown = 0, hiddenQ = 0, hiddenL = 0;
     const mx = effMaxQ(), mn = LS.get("minQ",0);
-    for (const {r, s, info: si} of rows){
+    for (const {r, s, info: si, L} of rows){
         if (cachedOnly && !si.cached) continue;
+        if (!langMatch(L, langPref)) { hiddenL++; continue; }
         if ((mx && si.res > mx) || (mn && si.res && si.res < mn)) { hiddenQ++; continue; }
         if (++shown > 150) break;
         const playable = !!safeUrl(s.url);
@@ -1495,7 +1509,9 @@ async function loadStreams(box, type, videoId, meta, video){
           si.label ? el("span",{class:"chip",text:si.label}) : null,
           si.hevc ? el("span",{class:"chip",title:"May need IINA/VLC",text:"HEVC"}) : null,
           si.dolby ? el("span",{class:"chip",style:{color:"var(--warn)"},title:"Dolby/DTS audio is silent in the built-in player. Opens in IINA/VLC.",text:"🔈 Dolby/DTS audio"}) : null,
-          si.size ? el("span",{class:"chip",text:si.size}) : null);
+          si.size ? el("span",{class:"chip",text:si.size}) : null,
+          L.assumed ? null : el("span",{class:"chip",title:[...L.langs].map(l => LANG_NAMES[l]||l).join(", "),text:L.multi && L.langs.size > 1 ? "Dual audio " + [...L.langs].slice(0,3).map(l => LANG_FLAG[l]||l).join("") : [...L.langs].slice(0,3).map(l => (LANG_FLAG[l]||"") + " " + (LANG_NAMES[l]||l)).join(" · ")}),
+          L.subs ? el("span",{class:"chip",text:"💬 Subs"}) : null);
         const row = el("div",{class:"stream"+(playable?"":" dis"),title:playable?"Play":"This is a raw torrent link. Add your TorBox key to the addon so it gives direct links."},
           el("div",{class:"src",text:name}), el("div",{class:"info"}, badges, info||s.url||""));
         if (playable) row.addEventListener("click", () => playStream({url:s.url, title, meta, videoId, type, stream:s, info:si}));
@@ -1507,6 +1523,7 @@ async function loadStreams(box, type, videoId, meta, video){
         }
         frag.append(row);
     }
+    if (hiddenL) frag.append(el("div",{class:"muted",style:{fontSize:"12px",padding:"4px 2px"}}, `${hiddenL} stream${hiddenL>1?"s":""} in other languages hidden. `, el("button",{class:"btn ghost sm",text:"Show all languages",onclick:()=>{ langPref = "any"; LS.set(langKey, "any"); draw(); }})));
     if (hiddenQ) frag.append(el("div",{class:"muted",style:{fontSize:"12px",padding:"4px 2px"},text:`${hiddenQ} stream${hiddenQ>1?"s":""} hidden by your quality filter.`}));
     if (!shown && rows.length && cachedOnly) frag.append(el("div",{class:"muted",text:"No instant streams. Untick “Instant (cached) only” to see all."}));
     list.replaceChildren(frag);
@@ -1526,7 +1543,10 @@ async function fetchBestStream(type, videoId, prev){
   const mx = effMaxQ(), mn = LS.get("minQ",0);
   const want = prev && prev.res ? prev.res : 1080;
   const cand = lists.flat().filter(x => safeUrl(x.s.url) && !((mx && x.info.res > mx) || (mn && x.info.res && x.info.res < mn)));
-  cand.sort((a,b) => (b.info.cached - a.info.cached) || (Math.abs(a.info.res - want) - Math.abs(b.info.res - want)) || (a.i - b.i));
+  const meta = (player && player.meta) || null, anime = isAnimeMeta(meta) || String(videoId).startsWith("kitsu:");
+  const pref = LS.get(anime ? "langAnime" : "langPref", "any");
+  cand.forEach(x => x.lang = langMatch(streamLangs(x.s, anime), pref) ? 1 : 0);
+  cand.sort((a,b) => (b.lang - a.lang) || (b.info.cached - a.info.cached) || (Math.abs(a.info.res - want) - Math.abs(b.info.res - want)) || (a.i - b.i));
   return cand[0] || null;
 }
 
@@ -1540,6 +1560,28 @@ function addWatchTime(meta, type, sec){
   clearTimeout(statsTimer); statsTimer = setTimeout(() => { LS.set("stats", statsBuf); statsBuf = null; }, 4000);
 }
 
+/* ---------- stream languages (from Torrentio/Comet flags and release names) ---------- */
+const LANG_NAMES = {en:"English",ja:"Japanese",es:"Spanish",fr:"French",de:"German",it:"Italian",pt:"Portuguese",ru:"Russian",hi:"Hindi",ko:"Korean",zh:"Chinese",pl:"Polish",nl:"Dutch",tr:"Turkish",ar:"Arabic",uk:"Ukrainian",hu:"Hungarian",cs:"Czech",el:"Greek",sv:"Swedish",th:"Thai",vi:"Vietnamese",id:"Indonesian",ro:"Romanian",he:"Hebrew",da:"Danish",fi:"Finnish",no:"Norwegian",ta:"Tamil",te:"Telugu"};
+const LANG_FLAG = {en:"🇬🇧",ja:"🇯🇵",es:"🇪🇸",fr:"🇫🇷",de:"🇩🇪",it:"🇮🇹",pt:"🇵🇹",ru:"🇷🇺",hi:"🇮🇳",ko:"🇰🇷",zh:"🇨🇳",pl:"🇵🇱",nl:"🇳🇱",tr:"🇹🇷",ar:"🇸🇦",uk:"🇺🇦",hu:"🇭🇺",cs:"🇨🇿",el:"🇬🇷",sv:"🇸🇪",th:"🇹🇭",vi:"🇻🇳",id:"🇮🇩",ro:"🇷🇴",he:"🇮🇱",da:"🇩🇰",fi:"🇫🇮",no:"🇳🇴"};
+const COUNTRY_LANG = {GB:"en",US:"en",AU:"en",CA:"en",JP:"ja",ES:"es",MX:"es",AR:"es",FR:"fr",DE:"de",AT:"de",IT:"it",PT:"pt",BR:"pt",RU:"ru",IN:"hi",KR:"ko",CN:"zh",TW:"zh",HK:"zh",PL:"pl",NL:"nl",TR:"tr",SA:"ar",AE:"ar",EG:"ar",UA:"uk",HU:"hu",CZ:"cs",GR:"el",SE:"sv",TH:"th",VN:"vi",ID:"id",RO:"ro",IL:"he",DK:"da",FI:"fi",NO:"no"};
+const LANG_WORDS = [[/\b(jap(anese)?|jpn)\b/i,"ja"],[/\b(eng(lish)?|dub(bed)?)\b(?![ ._-]?subs?)/i,"en"],[/\b(ita(lian)?)\b/i,"it"],[/\b(french|vff?|truefrench|vf2)\b/i,"fr"],[/\b(ger(man)?|deu)\b/i,"de"],[/\b(spa(nish)?|esp|latino|castellano)\b/i,"es"],[/\b(hindi)\b/i,"hi"],[/\b(rus(sian)?)\b/i,"ru"],[/\b(kor(ean)?)\b/i,"ko"],[/\b(tamil)\b/i,"ta"],[/\b(telugu)\b/i,"te"],[/\b(portuguese|pt-?br)\b/i,"pt"],[/\b(chinese|mandarin|cantonese)\b/i,"zh"]];
+function isAnimeMeta(meta){ return !!meta && (String(meta.id||"").startsWith("kitsu:") || String(meta.id||"").startsWith("mal:") || (meta.genres||meta.genre||[]).some(g => /^anime$/i.test(g))); }
+function streamLangs(s, anime){
+  const txt = `${s.name||""} ${s.title||""} ${s.description||""} ${(s.behaviorHints&&s.behaviorHints.filename)||""}`;
+  const langs = new Set();
+  for (const m of txt.matchAll(/([\u{1F1E6}-\u{1F1FF}])([\u{1F1E6}-\u{1F1FF}])/gu)){
+    const cc = String.fromCharCode(m[1].codePointAt(0) - 0x1F1E6 + 65, m[2].codePointAt(0) - 0x1F1E6 + 65);
+    if (COUNTRY_LANG[cc]) langs.add(COUNTRY_LANG[cc]);
+  }
+  for (const [re, l] of LANG_WORDS) if (re.test(txt)) langs.add(l);
+  const multi = /dual[ ._-]?audio|multi[ ._-]?audio|\bmulti\b|\bdual\b/i.test(txt) || langs.size > 1;
+  if (anime && /dual[ ._-]?audio|\bdual\b/i.test(txt)){ langs.add("ja"); langs.add("en"); }
+  const subs = /\b(e-?subs?|eng(lish)?[ ._-]?subs?|multi[ ._-]?subs?|subbed|softsubs?|vostfr)\b/i.test(txt) || (anime && /\b(subsplease|erai-raws|horriblesubs|judas|ember|asw)\b/i.test(txt));
+  const assumed = !langs.size;
+  if (assumed) langs.add(anime ? "ja" : "en");
+  return {langs, multi, subs, assumed};
+}
+function langMatch(L, pref){ if (!pref || pref === "any") return true; if (pref === "multi") return L.multi; if (pref === "subs") return L.subs; return L.langs.has(pref); }
 function streamInfo(s){
   const txt = `${s.name||""} ${s.title||""} ${s.description||""} ${(s.behaviorHints&&s.behaviorHints.filename)||""}`;
   const cached = /\[(TB|RD|AD|PM|DL|OC)\+\]|⚡|\binstant\b|\bcached\b/i.test(txt) && !/\[(TB|RD|AD|PM|DL|OC) download\]/i.test(txt) ? 1 : 0;
@@ -2545,6 +2587,6 @@ if (window.taeflix && window.taeflix.updates) window.taeflix.updates.onAvailable
   render();
 })();
 </script>
-<script src="web.js?v=202612202353"></script>
+<script src="web.js?v=202612210005"></script>
 </body>
 </html>
