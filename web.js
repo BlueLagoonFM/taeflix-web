@@ -60,7 +60,7 @@ function storeHint(app){
 const HAS_MSE = !!(window.ManagedMediaSource || window.MediaSource);
 // needs TaeFlix's on-phone converter (MKV -> MP4 in the browser, Dolby/DTS sound converted)
 function needsConvert(info){
-  if (!info || !HAS_MSE || LS.get("converter", true) === false) return false;
+  if (!info || !HAS_MSE || LS.get("converter", false) !== true) return false;   // off by default: TorBox links block browser reads (Tae chose player apps for MKV)
   if (LS.raw.get("convBlocked", 0) > Date.now()) return false;   // host refused browser reads recently: go straight to player apps
   if (IOS) return !!info.mkv;
   return !!info.dolby;                 // Chrome plays plain MKV itself; Dolby/DTS sound needs converting
@@ -111,7 +111,9 @@ window.prefPlayer = function(){ const w = webPlayer(); return w === "browser" ? 
 window.playStream = async function(o){
   let choice = webPlayer();
   if (choice !== "browser" && choice !== "ask" && !appById(choice)) choice = "ask";
-  if (choice === "ask") choice = await pickPlayer(o);
+  // a file the browser can't play goes straight to the player app used last time (no sheet)
+  if (choice === "ask" && !browserVerdict(o.info).ok && appById(LS.get("lastApp", ""))) choice = LS.get("lastApp", "");
+  else if (choice === "ask") choice = await pickPlayer(o);
   if (!choice) return;
   if (choice === "browser") return window.openPlayer(o);
   launchApp(appById(choice), o);
@@ -289,8 +291,8 @@ function playerPanel(){
       : "The browser plays MP4 and most MKV files, but not Dolby/DTS sound. Video always comes straight from TorBox, never through a server."),
     el("div",{class:"formrow"}, sel),
     HAS_MSE ? el("label",{style:{display:"flex",gap:"10px",alignItems:"center",cursor:"pointer",marginTop:"6px"}},
-      el("input",{type:"checkbox",checked:LS.get("converter", true) !== false ? "" : null,style:{padding:0},onchange:e => { LS.set("converter", e.target.checked); toast("Saved"); }}),
-      el("span",{}, el("b",{text:"Play MKV and Dolby/DTS files here. "}), el("span",{class:"muted",text:"TaeFlix converts them on this phone as they play. Nothing goes through a server."}))) : null);
+      el("input",{type:"checkbox",checked:LS.get("converter", false) === true ? "" : null,style:{padding:0},onchange:e => { LS.set("converter", e.target.checked); toast("Saved"); }}),
+      el("span",{}, el("b",{text:"Experimental: convert MKV and Dolby/DTS files on this phone. "}), el("span",{class:"muted",text:"Only works with video hosts that allow it (TorBox doesn't), so MKV files open in your player app instead."}))) : null);
 }
 let installEvt = null;
 window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvt = e; });
