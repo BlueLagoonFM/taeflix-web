@@ -40,6 +40,7 @@ const appById = id => APPS.find(a => a.id === id);
 function webPlayer(){ return LS.get("webPlayer", "ask"); }      // ask | browser | <app id>
 function launchApp(app, o){
   const href = app.href(o.url, o.title);
+  if (app.id !== "choose") LS.set("lastApp", app.id);
   if (!library[o.meta.id]) library[o.meta.id] = {id:o.meta.id, type:o.type, name:o.meta.name, poster:o.meta.poster, added:Date.now()};
   // remember where they were so "Continue watching" still shows it
   const it = library[o.meta.id]; it.progress = Object.assign({}, it.progress && it.progress.videoId === o.videoId ? it.progress : {t:0, d:0}, {videoId:o.videoId, at:Date.now(), ext:app.id});
@@ -60,6 +61,7 @@ const HAS_MSE = !!(window.ManagedMediaSource || window.MediaSource);
 // needs TaeFlix's on-phone converter (MKV -> MP4 in the browser, Dolby/DTS sound converted)
 function needsConvert(info){
   if (!info || !HAS_MSE || LS.get("converter", true) === false) return false;
+  if (LS.raw.get("convBlocked", 0) > Date.now()) return false;   // host refused browser reads recently: go straight to player apps
   if (IOS) return !!info.mkv;
   return !!info.dolby;                 // Chrome plays plain MKV itself; Dolby/DTS sound needs converting
 }
@@ -162,12 +164,19 @@ function showConvError(pl, o, e){
   // Chrome can still try the file itself (plain MKV plays there, maybe without Dolby sound)
   if (!IOS && !pl.triedNative){ pl.triedNative = true; pl.video.src = o.url; pl.video.play().catch(() => {}); toast("Couldn't convert this one, playing it directly", 4000); return; }
   const cors = e && e.name === "CorsError" || /doesn't let the browser|Failed to fetch|NetworkError|CORS/i.test(String(e && e.message));
+  if (cors){
+    // remember for a week so the next MKV goes straight to a player app, and hand this one over now
+    LS.raw.set("convBlocked", Date.now() + 7 * 864e5);
+    const pref = appById(webPlayer()) || appById(LS.get("lastApp", "")) || null;
+    if (pref){ toast("This file needs a player app. Opening " + pref.name + "…", 3500); closePlayer(true); launchApp(pref, o); return; }
+  }
   const err = pl.box.querySelector(".err"), loading = pl.box.querySelector(".ploading");
   if (loading) loading.style.display = "none";
   err.style.display = "block";
   pl.convMsg = () => [el("b",{text:"This file can't be converted on your phone."}),
     el("p",{text:(cors ? "The video host won't let the browser read this file directly. " : (e && e.message ? e.message + " " : "")) + "Open it in a player app like " + (IOS ? "VLC or Infuse" : "VLC or MX Player") + " instead."})];
   err.replaceChildren(...pl.convMsg());
+  if (cors) setTimeout(() => { const b = err.querySelector(".tfapp"); if (b && player === pl) b.click(); }, 1200);
 }
 const _closePlayer = closePlayer;
 window.closePlayer = function(noRender){
