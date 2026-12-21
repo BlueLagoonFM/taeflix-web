@@ -191,6 +191,7 @@
   .pcard:hover .avatar,.pcard.on .avatar{transform:scale(1.06);box-shadow:0 0 0 3px var(--text)}
   .pcard:hover{color:var(--text)}
   .pname{font-size:16px;font-weight:600}
+  .kidschip{font-size:12px;margin-top:-6px}
   /* ---- theme picker ---- */
   .themes{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px}
   .tcard{border:2px solid var(--line);border-radius:14px;padding:0;overflow:hidden;background:none;text-align:left;cursor:pointer}
@@ -285,7 +286,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="TaeFlix">
 <meta name="referrer" content="no-referrer">
-<link rel="stylesheet" href="mobile.css?v=202612210013">
+<link rel="stylesheet" href="mobile.css?v=202612210849">
 </head>
 <body>
 <div id="ambient"></div>
@@ -306,7 +307,7 @@
 </div>
 
 <!-- TF-ACCOUNT START: master login + sync (owned by the account thread; server in server/) -->
-<script src="web-pre.js?v=202612210013"></script>
+<script src="web-pre.js?v=202612210849"></script>
 <script>
 /* ---------------- TaeFlix account: master login + sync ----------------
  * Loaded before the main app script (inlined into index.html between the TF-ACCOUNT markers).
@@ -1017,7 +1018,7 @@ function paintProfileChip(){
   const p = curProfile(); c.replaceChildren(avatar(p, 30), el("span",{text:p.name}));
   const ad = document.querySelector('nav button[data-nav="addons"]'); if (ad) ad.style.display = isAdmin() ? "" : "none";
   const adm = document.querySelector('nav button[data-nav="admin"]'); if (adm) adm.style.display = isAdmin() ? "" : "none";
-  const an = document.querySelector('nav button[data-nav="anime"]'); if (an) an.style.display = limits().noAnime ? "none" : "";
+  const an = document.querySelector('nav button[data-nav="anime"]'); if (an) an.style.display = (limits().noAnime || isKids()) ? "none" : "";
 }
 async function render(){
   if (!["detail","home"].includes(route.name)) setAmbient(null);
@@ -1034,7 +1035,7 @@ async function render(){
   if (r.name === "settings") return renderSettings();
   if (r.name === "profiles") return renderProfiles();
   if (r.name === "collection") return renderCollection(r);
-  if (r.name === "anime" && limits().noAnime) return renderHome();
+  if (r.name === "anime" && (limits().noAnime || isKids())) return renderHome();
   if (r.name === "stats") return renderStats();
   if (r.name === "admin") return isAdmin() ? renderAdmin() : renderHome();
   if (r.name === "anime") return renderAnime(r);
@@ -1113,6 +1114,7 @@ function renderCollectionsRow(){
   }
   const r = rowShell("Franchises & collections", "In watch order"); main.append(r.head, r.row);
   franchiseList().then(list => {
+    if (isKids()) list = list.filter(c => KIDS_FRANCHISES.has(c.name));
     const f = document.createDocumentFragment();
     list.forEach(c => f.append(el("div",{class:"card",onclick:()=>go("collection",{id:c.id,title:c.name})},
       el("div",{class:"poster"}, el("div",{class:"ph",text:c.name}), posterImg(c.poster)), el("div",{class:"t",text:c.name}), el("div",{class:"s",text:"Collection"}))));
@@ -1120,6 +1122,7 @@ function renderCollectionsRow(){
   }).catch(r.fail);
 }
 async function renderCollection(rt){
+  if (isKids() && !KIDS_FRANCHISES.has(rt.title)){ const w = el("div",{}); main.append(topBar(), w); return kidsBlocked(w, rt.title); }
   main.append(topBar(), el("h1",{text:rt.title || "Collection"}));
   const grid = el("div",{class:"grid"}, el("span",{class:"spin"})); main.append(grid);
   try{
@@ -1158,6 +1161,7 @@ function rowShell(title, sub, seeAll){
 }
 const loadedPool = new Map();   // id -> meta from rows shown this session, for Surprise me
 function homeRowDefs(){
+  if (isKids()) return kidsRowDefs();
   const defs = [];
   defs.push({id:"hero", label:"Featured banner", render: renderHero});
   defs.push({id:"continue", label:"Continue watching", render(){
@@ -1204,10 +1208,10 @@ function renderHome(){
 }
 async function surpriseMe(){
   const seen = new Set(Object.values(library).filter(x => x.progress).map(x => x.id));
-  let pool = [...loadedPool.values()].filter(m => !seen.has(m.id));
+  let pool = kidsFilter([...loadedPool.values()]).filter(m => !seen.has(m.id));
   if (!pool.length){
     const cm = addons.find(a => a.manifest.id === "com.linvo.cinemeta");
-    if (cm) { try{ const r = await addonReq(cm,"catalog","movie","top"); pool = (r.metas||[]).map(m=>({...m,type:"movie"})); }catch(e){} }
+    if (cm) { try{ const r = await addonReq(cm,"catalog","movie","top",isKids()?"genre=Family":null); pool = kidsFilter((r.metas||[]).map(m=>({...m,type:"movie"}))); }catch(e){} }
   }
   if (!pool.length) return toast("Nothing to pick from yet");
   const m = pool[Math.floor(Math.random()*pool.length)];
@@ -1217,15 +1221,15 @@ async function surpriseMe(){
 async function renderHero(){
   const cm = addons.find(a => a.manifest.id === "com.linvo.cinemeta"); if (!cm) return;
   const box = el("div",{class:"feat"}); main.append(box);
-  let res; try{ res = await addonReq(cm,"catalog","movie","top"); }catch(e){ box.remove(); return; }
-  const items = (res.metas||[]).filter(m => m.background || m.poster).slice(0,6);
+  let res; try{ res = await addonReq(cm,"catalog","movie","top",isKids()?"genre=Family":null); }catch(e){ box.remove(); return; }
+  const items = kidsFilter(res.metas).filter(m => m.background || m.poster).slice(0,6);
   if (!items.length) return box.remove();
   let i = 0;
   const show = () => {
     const m = items[i % items.length];
     box.style.backgroundImage = bgImg(m.background || m.poster); setAmbient(bgImg(m.background || m.poster));
     box.replaceChildren(el("div",{class:"feat-in"},
-      el("div",{class:"muted feyebrow",style:{fontSize:"12px",letterSpacing:".12em",textTransform:"uppercase"},text:"Popular right now"}),
+      el("div",{class:"muted feyebrow",style:{fontSize:"12px",letterSpacing:".12em",textTransform:"uppercase"},text:isKids()?"Popular with families":"Popular right now"}),
       el("h1",{text:m.name}),
       el("div",{class:"chips"}, [m.releaseInfo, m.imdbRating && ("★ "+m.imdbRating), ...(m.genres||[]).slice(0,3)].filter(Boolean).map(x => el("span",{class:"chip",text:x}))),
       m.description ? el("p",{class:"desc",text:m.description.length > 220 ? m.description.slice(0,217)+"…" : m.description}) : null,
@@ -1244,7 +1248,7 @@ async function renderBecause(){
   const seen = new Set(Object.keys(library));
   try{
     if (tmdbKey()){
-      const ms = await tmdbRecommendations(last.id, last.type);
+      const ms = kidsFilter(await tmdbRecommendations(last.id, last.type));
       if (ms.length) return r.fill(ms.filter(m => !seen.has(m.id)));
     }
     let genres = last.genres;
@@ -1252,7 +1256,9 @@ async function renderBecause(){
     const cm = addons.find(a => a.manifest.id === "com.linvo.cinemeta");
     if (!cm || !genres || !genres.length) return r.row.parentNode && (r.head.remove(), r.row.remove());
     const res = await addonReq(cm, "catalog", last.type, "top", "genre=" + encodeURIComponent(genres[0]));
-    r.fill((res.metas||[]).filter(m => !seen.has(m.id)), last.type);
+    const out = kidsFilter(res.metas).filter(m => !seen.has(m.id));
+    if (!out.length && isKids()) return r.head.remove(), r.row.remove();
+    r.fill(out, last.type);
   }catch(e){ r.fail(e); }
 }
 function hasStreamAddon(){ return addons.some(a => a.manifest && supportsResource(a.manifest,"stream")); }
@@ -1260,18 +1266,24 @@ function hasStreamAddon(){ return addons.some(a => a.manifest && supportsResourc
 /* ---------------- discover ---------------- */
 function renderDiscover(r){
   main.append(topBar(), el("h1",{text:"Discover"}));
-  const all = addons.flatMap(a => catalogsOf(a).map(c => ({a,c})));
+  const kids = isKids();
+  const all = addons.flatMap(a => catalogsOf(a).map(c => ({a,c}))).filter(x => !kids || !/kitsu/.test(x.a.manifest.id));
   if (!all.length){ main.append(el("p",{class:"muted",text:"No catalogs installed."})); return; }
   const types = [...new Set(all.map(x=>x.c.type))];
   const type = r.type && types.includes(r.type) ? r.type : types[0];
   const ofType = all.filter(x=>x.c.type===type);
   let cur = ofType.find(x => x.a.manifest.id===r.addon && x.c.id===r.cat) || ofType[0];
-  const genreOpt = (cur.c.extra||[]).find(x=>x.name==="genre") || (cur.c.genres ? {options:cur.c.genres} : null);
+  let genreOpt = (cur.c.extra||[]).find(x=>x.name==="genre") || (cur.c.genres ? {options:cur.c.genres} : null);
+  if (kids && genreOpt && genreOpt.options){
+    // kids: only the family-friendly genres, and Family unless they picked Animation
+    genreOpt = {...genreOpt, options:genreOpt.options.filter(g => /^(family|animation|kids|children)$/i.test(g))};
+    if (!genreOpt.options.includes(r.genre)) r = {...r, genre:genreOpt.options.find(g => /^family$/i.test(g)) || genreOpt.options[0]};
+  }
   const tTabs = el("div",{class:"tabs"}, types.map(t => el("button",{class:t===type?"on":"",text:t==="series"?"Series":t==="movie"?"Movies":t,onclick:()=>go("discover",{type:t})})));
   const cTabs = el("div",{class:"tabs"}, ofType.map(x => el("button",{class:x===cur?"on":"",text:`${x.c.name||x.c.id}${addons.length>1?" ("+x.a.manifest.name+")":""}`,onclick:()=>go("discover",{type,addon:x.a.manifest.id,cat:x.c.id})})));
   main.append(tTabs,cTabs);
   if (genreOpt && genreOpt.options && genreOpt.options.length){
-    const sel = el("select",{}, el("option",{value:"",text:"All genres"}), genreOpt.options.map(g => el("option",{value:g,text:g,selected:g===r.genre?"selected":null})));
+    const sel = el("select",{}, kids ? null : el("option",{value:"",text:"All genres"}), genreOpt.options.map(g => el("option",{value:g,text:g,selected:g===r.genre?"selected":null})));
     sel.addEventListener("change", () => go("discover",{type,addon:cur.a.manifest.id,cat:cur.c.id,genre:sel.value||undefined}));
     main.append(el("div",{style:{marginBottom:"14px"}}, sel));
   }
@@ -1280,12 +1292,18 @@ function renderDiscover(r){
   let skip = 0; const seen = new Set();
   async function load(){
     more.disabled = true; more.textContent = "Loading…";
-    const parts = []; if (r.genre) parts.push("genre="+encodeURIComponent(r.genre)); if (skip) parts.push("skip="+skip);
     try{
-      const res = await addonReq(cur.a,"catalog",type,cur.c.id,parts.join("&")||null);
-      const ms = (res.metas||[]).filter(m=>!seen.has(m.id)); ms.forEach(m=>{seen.add(m.id); grid.append(card(m,type));});
-      skip += (res.metas||[]).length;
-      more.style.display = ms.length ? "block" : "none";
+      let res, ms, got = 0;
+      for (let tries = 0; tries < (kids ? 4 : 1); tries++){   // kids: keep paging until something passes the filter
+        const parts = []; if (r.genre) parts.push("genre="+encodeURIComponent(r.genre)); if (skip) parts.push("skip="+skip);
+        res = await addonReq(cur.a,"catalog",type,cur.c.id,parts.join("&")||null);
+        got = (res.metas||[]).length; skip += got;
+        ms = kidsFilter((res.metas||[]).map(m => ({...m, type:m.type||type}))).filter(m=>!seen.has(m.id));
+        if (ms.length || !got) break;
+      }
+      ms.forEach(m=>{seen.add(m.id); grid.append(card(m,type));});
+      more.style.display = got ? "block" : "none";
+      if (kids && !grid.children.length) grid.append(el("p",{class:"muted",text:"No kids titles here. Try another list."}));
     }catch(e){ toast("Couldn't load: "+e.message); }
     more.disabled = false; more.textContent = "Load more";
   }
@@ -1294,16 +1312,31 @@ function renderDiscover(r){
 
 /* ---------------- search ---------------- */
 function renderSearch(r){
+  const kids = isKids();
   main.append(topBar(r.q), el("h1",{text:`Results for “${r.q}”`}));
-  const searchable = addons.flatMap(a => (a.manifest.catalogs||[]).filter(c => (c.extra||[]).some(x=>x.name==="search") || (c.extraSupported||[]).includes("search")).map(c=>({a,c})));
+  if (kids) main.append(el("p",{class:"muted",style:{marginTop:"-6px"},text:"🧸 Only kids titles are shown on this profile."}));
+  const searchable = addons.flatMap(a => (a.manifest.catalogs||[]).filter(c => (c.extra||[]).some(x=>x.name==="search") || (c.extraSupported||[]).includes("search")).map(c=>({a,c})))
+    .filter(x => !kids || !/kitsu/.test(x.a.manifest.id));
   if (!searchable.length){ main.append(el("p",{class:"muted",text:"None of your addons support search."})); return; }
   for (const {a,c} of searchable){
     const row = el("div",{class:"row"}, el("span",{class:"spin"}));
     main.append(el("h2",{}, c.type==="series"?"Series":c.type==="movie"?"Movies":(c.name||c.type), el("small",{text:a.manifest.name})), row);
-    addonReq(a,"catalog",c.type,c.id,"search="+encodeURIComponent(r.q)).then(res => {
+    addonReq(a,"catalog",c.type,c.id,"search="+encodeURIComponent(r.q)).then(async res => {
+      let metas = res.metas||[];
+      if (kids){
+        // search results sometimes come without genres: check those one by one (rating, then full details)
+        metas = (await pool(metas.slice(0,24), 4, async m => {
+          m = {...m, type:m.type||c.type};
+          if (kidsOk(m)) return m;
+          if (genresOf(m).length && !tmdbKey() && !omdbKey()) return null;
+          const full = genresOf(m).length ? m : {...m, ...((await fetchMeta(m.type, m.id).catch(()=>null)) || {})};
+          return (await kidsVerify(full)) ? m : null;
+        })).filter(Boolean);
+        if (route !== r) return;
+      }
       row.innerHTML="";
-      (res.metas||[]).forEach(m=>row.append(card(m,c.type)));
-      if (!row.children.length) row.append(el("span",{class:"muted",text:"Nothing found"}));
+      metas.forEach(m=>row.append(card(m,c.type)));
+      if (!row.children.length) row.append(el("span",{class:"muted",text:kids ? "No kids titles found" : "Nothing found"}));
     }).catch(e=>{ row.innerHTML=""; row.append(el("span",{class:"muted",text:"Search failed: "+e.message})); });
   }
 }
@@ -1365,6 +1398,8 @@ async function renderDetail(r){
   if (q) wrap.append(el("div",{class:"hero"}, el("div",{class:"in"}, el("div",{class:"poster"}, posterImg(q.poster, true)), el("div",{}, el("h1",{text:q.name}), el("span",{class:"spin"})))));
   else wrap.append(el("span",{class:"spin"}), " Loading…");
   const meta = await fetchMeta(r.type, r.id) || {id:r.id, type:r.type, name:(q&&q.name)||r.id, poster:q&&q.poster};
+  if (route !== r) return;
+  if (isKids() && !(await kidsVerify({...meta, type:r.type}))){ if (route === r) kidsBlocked(wrap, meta.name); return; }
   if (route !== r) return;
   wrap.innerHTML = "";
   const onList = () => !!(library[meta.id] && library[meta.id].list);
@@ -2168,7 +2203,7 @@ function renderProfiles(){
       else if (await sha(pin) !== p.pin) return toast("Wrong PIN");
     }
     switchProfile(p.id);
-  }}, avatar(p, 96), el("div",{class:"pname",text:p.name + (p.admin ? " ★" : "")}))));
+  }}, avatar(p, 96), el("div",{class:"pname",text:p.name + (p.admin ? " ★" : "")}), p.limits && p.limits.kids ? el("span",{class:"chip kidschip",text:"🧸 Kids"}) : null)));
   wrap.append(grid, el("div",{style:{display:"flex",gap:"10px",justifyContent:"center",marginTop:"28px"}},
     el("button",{class:"btn ghost",text:"Manage profiles",onclick:()=>go("settings")}),
     el("button",{class:"btn ghost",text:"✉ Join with invite",onclick:async()=>{ const c = await ask("Paste the invite link or code you were sent"); if (c) acceptInvite(c); }})));
@@ -2183,7 +2218,7 @@ function profilesPanel(){
     const colors = el("div",{class:"swatches"}, AVATAR_COLORS.map(c => { const b = el("button",{class:"sw"+(p.color===c?" on":""),style:{width:"24px",height:"24px"},onclick:()=>{ p.color=c; saveProfiles(); render(); }}); b.style.background = c; return b; }));
     const can = isAdmin() || p.id === activeProfile;
     const av = can ? el("button",{class:"avbtn",title:"Change picture",onclick:async()=>{ const v = await pickAvatar(p); if (v == null) return; if (v) p.pic = v; else delete p.pic; saveProfiles(); render(); }}, avatar(p, 42), el("span",{class:"avedit",text:"✎"})) : avatar(p, 42);
-    box.append(el("div",{class:"addon",style:{flexWrap:"wrap"}}, av, can ? name : el("b",{text:p.name}), p.admin ? el("span",{class:"chip",text:"★ Owner"}) : null, can ? colors : null,
+    box.append(el("div",{class:"addon",style:{flexWrap:"wrap"}}, av, can ? name : el("b",{text:p.name}), p.admin ? el("span",{class:"chip",text:"★ Owner"}) : null, p.limits && p.limits.kids ? el("span",{class:"chip",text:"🧸 Kids"}) : null, can ? colors : null,
       el("div",{style:{flex:1}}),
       p.admin && isAdmin() ? el("button",{class:"btn ghost sm",text:p.pin?"Change PIN":"Set PIN",onclick:async()=>{
         const pin = await ask("Owner PIN (4-8 digits, empty removes it)", {password:true, numeric:true}); if (pin == null) return;
@@ -2202,9 +2237,16 @@ function profilesPanel(){
     el("button",{class:"btn ghost sm",text:"👑 Admin page",onclick:()=>go("admin")}), el("button",{class:"btn ghost sm",text:"✉ Invite someone",onclick:()=>inviteDialog()})));
   if (isAdmin()){
     const nn = el("input",{placeholder:"Name, e.g. Mum or Jordan",style:{maxWidth:"260px"}});
-    box.append(el("div",{class:"formrow"}, nn, el("button",{class:"btn",text:"Add profile",onclick:()=>{
+    const kc = el("input",{type:"checkbox",style:{padding:0}});
+    box.append(el("div",{class:"formrow"}, nn,
+      el("label",{class:"muted",title:"Only shows movies and series made for children",style:{display:"inline-flex",gap:"6px",alignItems:"center",fontSize:"13px",cursor:"pointer"}}, kc, "🧸 Kids"),
+      el("button",{class:"btn",text:"Add profile",onclick:()=>{
       const n = nn.value.trim(); if (!n) return toast("Type a name first");
-      profiles.push({id:"p"+Date.now().toString(36), name:n, color:AVATAR_COLORS[profiles.length % AVATAR_COLORS.length], pic:"gen:"+Math.floor(Math.random()*100000)}); saveProfiles(); render();
+      const np = {id:"p"+Date.now().toString(36), name:n, color:AVATAR_COLORS[profiles.length % AVATAR_COLORS.length], pic:"gen:"+Math.floor(Math.random()*100000)};
+      if (kc.checked) np.limits = {kids:true, noAnime:true};
+      profiles.push(np); saveProfiles();
+      if (kc.checked) toast(`🧸 ${n} only sees kids titles. Change the age range on the Admin page, and put PINs on grown-up profiles.`, 5500);
+      render();
     }})));
   }
   return box;
@@ -2234,6 +2276,116 @@ function customColorEditor(){
 /* ---------------- limits, invites, admin page ---------------- */
 const limits = () => (curProfile().limits) || {};
 function effMaxQ(){ const u = +LS.get("maxQ",0) || 0, c = +limits().maxQ || 0; return c ? (u ? Math.min(u,c) : c) : u; }
+/* ---------------- kids profiles ----------------
+ * A profile with limits.kids only sees titles we can show are for children:
+ *  - an age rating from TMDB or OMDb (when a key is set) within the profile's age band, and no adult genre, or
+ *  - with no rating to go on, a Family / Kids genre and no adult genre.
+ * Lists filter with kidsOk() (instant, uses what's cached); the detail page re-checks with kidsVerify() before showing streams. */
+const isKids = () => !!limits().kids;
+const kidsAge = () => limits().kidsAge === "little" ? "little" : "older";
+const KIDS_RATINGS = {
+  little: ["G","TV-Y","TV-G","U","0"],
+  older:  ["G","PG","TV-Y","TV-Y7","TV-Y7-FV","TV-G","TV-PG","U","0","6","7"]
+};
+const KIDS_GENRE = /^(family|kids|children)$/i;
+const ADULT_GENRE = /^(horror|thriller|crime|war|film-noir|adult|erotic|reality-tv|talk-show|news)$/i;
+const genresOf = m => [].concat((m && (m.genres || m.genre)) || []).map(String);
+function kidsRatingOk(r){ if (!r) return null; if (r === "ok") return true; return KIDS_RATINGS[kidsAge()].includes(String(r).toUpperCase()); }
+function kidsCache(){ return window._kidsCache || (window._kidsCache = LS.raw.get("kidsRatings", {})); }
+function kidsRemember(id, rating){ const c = kidsCache(); c[id] = rating; const ks = Object.keys(c); if (ks.length > 3000) ks.slice(0, 500).forEach(k => delete c[k]); LS.raw.set("kidsRatings", c); }
+function kidsGenreOk(m){ const g = genresOf(m); return g.some(x => KIDS_GENRE.test(x)) && !g.some(x => ADULT_GENRE.test(x)); }
+function kidsOk(m){
+  if (!m) return false;
+  if (m._kids && kidsRatingOk(m._kids)) return true;
+  if (genresOf(m).some(x => ADULT_GENRE.test(x))) return false;
+  const r = kidsCache()[m.id];
+  if (r !== undefined && r !== "") return kidsRatingOk(r);
+  return kidsGenreOk(m);
+}
+const kidsFilter = list => isKids() ? (list||[]).filter(kidsOk) : (list||[]);
+async function kidsRatingFor(meta){
+  const id = meta.id, cached = kidsCache()[id];
+  if (cached !== undefined) return cached;
+  let rating = "";
+  if (/^tt\d+$/.test(id) && tmdbKey()){
+    try{
+      const f = await tmdbGet(`/find/${encodeURIComponent(id)}?external_source=imdb_id`);
+      const mv = (f.movie_results||[])[0], tv = (f.tv_results||[])[0];
+      if (mv && (meta.type !== "series" || !tv)){
+        const rd = await tmdbGet(`/movie/${mv.id}/release_dates`);
+        const us = (rd.results||[]).find(x => x.iso_3166_1 === "US"), gb = (rd.results||[]).find(x => x.iso_3166_1 === "GB");
+        const pick = x => x && ((x.release_dates||[]).map(d => d.certification).find(Boolean) || "");
+        rating = pick(us) || ({U:"G",PG:"PG","12A":"PG-13","12":"PG-13","15":"R","18":"NC-17"})[pick(gb)] || "";
+        if (!rating && mv.adult) rating = "NC-17";
+      } else if (tv){
+        const cr = await tmdbGet(`/tv/${tv.id}/content_ratings`);
+        const us = (cr.results||[]).find(x => x.iso_3166_1 === "US");
+        rating = (us && us.rating) || "";
+      }
+    }catch(e){}
+  }
+  if (!rating && /^tt\d+$/.test(id) && omdbKey()){
+    try{ const r = await (await fetch(`https://www.omdbapi.com/?i=${encodeURIComponent(id)}&apikey=${encodeURIComponent(omdbKey())}`)).json();
+      if (r && r.Rated && !/^(N\/A|Not Rated|Unrated)$/i.test(r.Rated)) rating = r.Rated; }catch(e){}
+  }
+  kidsRemember(id, rating);
+  return rating;
+}
+async function kidsVerify(meta){
+  if (!meta) return false;
+  if (genresOf(meta).some(x => ADULT_GENRE.test(x))) return false;
+  const r = await kidsRatingFor(meta);
+  if (r) return kidsRatingOk(r);
+  return kidsGenreOk(meta);
+}
+const KIDS_FRANCHISES = new Set(["Toy Story","Shrek","Despicable Me","Kung Fu Panda","How to Train Your Dragon","Ice Age","Paddington"]);
+function kidsBlocked(wrap, name){
+  wrap.replaceChildren(el("div",{class:"panel",style:{textAlign:"center",padding:"40px 20px",maxWidth:"520px",margin:"30px auto"}},
+    el("div",{style:{fontSize:"44px"},text:"🧸"}),
+    el("h2",{text:"Not on this kids profile"}),
+    el("p",{class:"muted",text:`${name ? "“"+name+"” isn't" : "This title isn't"} marked as a kids title, so ${curProfile().name}'s profile can't open it.`}),
+    el("button",{class:"btn",text:"Back to Home",onclick:()=>go("home")})));
+}
+/* Home rows for a kids profile */
+function kidsRowDefs(){
+  const defs = [], cm = addons.find(a => a.manifest.id === "com.linvo.cinemeta"), little = kidsAge() === "little";
+  const lib = (label, pick, seeAll) => ({render(){ const items = pick(); if (!items.length) return; const r = rowShell(label, null, seeAll); main.append(r.head, r.row); r.fill(items); }});
+  defs.push({id:"hero", label:"Featured banner", render: renderHero});
+  defs.push({id:"continue", label:"Continue watching", ...lib("Continue watching", () => Object.values(library).filter(x => x.progress && x.progress.t > 30 && (!x.progress.d || x.progress.t < x.progress.d*0.95)).sort((a,b)=>b.progress.at-a.progress.at))});
+  defs.push({id:"watchlist", label:"Your watchlist", ...lib("Your watchlist", () => Object.values(library).filter(x => x.list).sort((a,b)=>(b.listAt||b.added||0)-(a.listAt||a.added||0)), ()=>go("library"))});
+  if (tmdbKey()){
+    const cert = little ? "G" : "PG";
+    [["kids_tmdb_movies", "Popular kids movies", "movie", `/discover/movie?certification_country=US&certification.lte=${cert}&include_adult=false&sort_by=popularity.desc&vote_count.gte=50`, cert],
+     ["kids_tmdb_anim", "Animated movies", "movie", `/discover/movie?certification_country=US&certification.lte=${cert}&with_genres=16&include_adult=false&sort_by=popularity.desc&vote_count.gte=50`, cert],
+     ["kids_tmdb_new", "New for kids", "movie", `/discover/movie?certification_country=US&certification.lte=${cert}&include_adult=false&sort_by=primary_release_date.desc&vote_count.gte=20&primary_release_date.lte=${new Date().toISOString().slice(0,10)}`, cert],
+     ["kids_tmdb_tv", "Kids series", "tv", `/discover/tv?with_genres=10762&include_adult=false&sort_by=popularity.desc&vote_count.gte=20`, "ok"]
+    ].forEach(([id, label, kind, path, tag]) => defs.push({id, label, render(){
+      const r = rowShell(label, "TMDB"); main.append(r.head, r.row);
+      kidsTmdb(path, kind, tag).then(ms => { ms.forEach(m => loadedPool.set(m.id, m)); r.fill(ms); }).catch(r.fail);
+    }}));
+  }
+  if (cm) [["movie","Family","Family movies"],["movie","Animation","Cartoons & animated movies"],["series","Family","Family series"],["series","Animation","Cartoon series"]].forEach(([type, genre, label]) => {
+    const c = catalogsOf(cm).find(c => c.type === type && c.id === "top"); if (!c) return;
+    defs.push({id:`kids_cm_${type}_${genre}`, label, render(){
+      const r = rowShell(label, type === "series" ? "Series" : "Movies", ()=>go("discover",{addon:cm.manifest.id,type,cat:"top",genre}));
+      main.append(r.head, r.row);
+      const fill = res => { const ms = kidsFilter((res.metas||[]).map(m => ({...m, type:m.type||type}))); ms.forEach(m => loadedPool.set(m.id, m)); r.fill(ms, type); };
+      addonReq(cm,"catalog",type,"top","genre="+genre, fill).then(fill).catch(r.fail);
+    }});
+  });
+  defs.push({id:"because", label:"Because you watched…", render: renderBecause});
+  if (!little) defs.push({id:"collections", label:"Franchises & collections", render: renderCollectionsRow});
+  return defs;
+}
+async function kidsTmdb(path, kind, tag){
+  const ck = "kids_" + path.replace(/primary_release_date\.lte=[\d-]+/,""); const c = LS.raw.get(ck, null);
+  if (c && Date.now() - c.at < 6*3600e3) return c.metas;
+  const res = await tmdbGet(path);
+  const metas = (await tmdbToMetas((res.results||[]).slice(0,20), kind)).map(m => ({...m, _kids:tag}));
+  metas.forEach(m => { if (kidsCache()[m.id] === undefined) kidsRemember(m.id, tag); });
+  LS.raw.set(ck, {at:Date.now(), metas});
+  return metas;
+}
 const INVITE_MASK = "taeflix";
 function b64u(bytes){ let s = ""; bytes.forEach(b => s += String.fromCharCode(b)); return btoa(s).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,""); }
 function unb64u(str){ const s = atob(str.replace(/-/g,"+").replace(/_/g,"/") + "===".slice((str.length+3)%4)); return Uint8Array.from(s, c => c.charCodeAt(0)); }
@@ -2277,12 +2429,13 @@ function inviteDialog(){
   return new Promise(resolve => {
     const name = el("input",{placeholder:"Their name, e.g. Jordan",style:{width:"100%"}});
     const q = el("select",{}, [["0","Any quality"],["2160","Up to 4K"],["1080","Up to 1080p"],["720","Up to 720p"]].map(([v,t]) => el("option",{value:v,text:t})));
+    const kidsBox = el("input",{type:"checkbox",style:{padding:0}});
     const out = el("div",{style:{display:"none",marginTop:"14px"}});
     const done = () => { ov.remove(); resolve(); };
     const copy = (txt, what) => { navigator.clipboard.writeText(txt).then(() => toast(what + " copied"), () => toast("Couldn't copy. Select it and press Cmd+C")); };
     const gen = () => {
       const n = name.value.trim(); if (!n) return toast("Type their name first");
-      const lim = {}; if (+q.value) lim.maxQ = +q.value;
+      const lim = {}; if (+q.value) lim.maxQ = +q.value; if (kidsBox.checked){ lim.kids = true; lim.noAnime = true; }
       const code = makeInvite(n, lim);
       const links = [["Mac app link", "taeflix://invite#" + code]];
       if (WEB_APP_URL) links.unshift(["Phone link", WEB_APP_URL.replace(/#.*$/,"") + "#invite=" + code]);
@@ -2296,6 +2449,7 @@ function inviteDialog(){
       el("h2",{style:{marginTop:0},text:"Invite someone"}),
       el("label",{class:"muted",style:{fontSize:"13px"},text:"Name"}), name,
       el("label",{class:"muted",style:{fontSize:"13px",display:"block",marginTop:"10px"},text:"Quality limit"}), q,
+      el("label",{class:"muted",style:{fontSize:"13px",display:"flex",gap:"8px",alignItems:"center",marginTop:"10px",cursor:"pointer"}}, kidsBox, "🧸 Kids profile (only shows kids titles)"),
       out,
       el("div",{style:{display:"flex",gap:"8px",justifyContent:"flex-end",marginTop:"14px"}}, el("button",{class:"btn ghost",text:"Close",onclick:done}), el("button",{class:"btn",text:"Create invite",onclick:gen}))));
     ov.addEventListener("click", e => { if (e.target === ov) done(); });
@@ -2314,6 +2468,20 @@ function adminPinCtl(p){
     el("span",{class:"muted",style:{fontSize:"13px"},text:p.pin ? "🔒 PIN on" : "No PIN"}),
     el("button",{class:"btn ghost sm",text:p.pin ? "Change PIN" : "Set PIN",onclick:()=>adminSetPin(p)}),
     p.pin ? el("button",{class:"btn ghost sm",text:"Remove PIN",onclick:()=>{ if (!confirm(`Remove ${p.name}'s PIN? Anyone on this account could open the profile.`)) return; delete p.pin; saveProfiles(); toast(`PIN removed from ${p.name}`); render(); }}) : null);
+}
+function kidsCtl(p){
+  const lim = p.limits || {};
+  const age = el("select",{class:"qsel",title:"Which ratings this kids profile can see",style:{display:lim.kids?"":"none"}},
+    [["older","Up to PG / TV-PG (about 7-12)"],["little","G / TV-Y only (under 7)"]].map(([v,t]) => el("option",{value:v,text:t,selected:(lim.kidsAge||"older")===v?"selected":null})));
+  age.addEventListener("change", () => { p.limits = {...(p.limits||{}), kidsAge:age.value}; saveProfiles(); toast(`${p.name}: ${age.selectedOptions[0].text}`); });
+  const c = el("input",{type:"checkbox",checked:lim.kids?"":null,style:{padding:0}});
+  c.addEventListener("change", () => {
+    p.limits = {...(p.limits||{}), kids:c.checked}; if (!c.checked){ delete p.limits.kids; delete p.limits.kidsAge; }
+    saveProfiles(); age.style.display = c.checked ? "" : "none"; paintProfileChip();
+    toast(c.checked ? `🧸 ${p.name} now only sees kids titles` : `${p.name} is no longer a kids profile`);
+  });
+  return el("span",{style:{display:"inline-flex",gap:"8px",alignItems:"center",flexWrap:"wrap"}},
+    el("label",{class:"muted",title:"Only shows movies and series made for children",style:{display:"inline-flex",gap:"6px",alignItems:"center",fontSize:"13px",cursor:"pointer"}}, c, "🧸 Kids profile"), age);
 }
 function fmtHours(sec){ return sec >= 3600 ? (sec/3600).toFixed(1) + " h" : Math.round(sec/60) + " min"; }
 function renderAdmin(){
@@ -2339,11 +2507,11 @@ function renderAdmin(){
     const tog = (key, label) => { const c = el("input",{type:"checkbox",checked:lim[key]?"":null,style:{padding:0}}); c.addEventListener("change", () => { p.limits = {...(p.limits||{}), [key]:c.checked}; if (!c.checked) delete p.limits[key]; saveProfiles(); paintProfileChip(); }); return el("label",{class:"muted",style:{display:"inline-flex",gap:"6px",alignItems:"center",fontSize:"13px",cursor:"pointer"}}, c, label); };
     box.append(el("div",{class:"adminrow"},
       el("div",{class:"adminwho"}, avatar(p, 48), el("div",{}, el("b",{text:p.name + (p.admin ? " ★" : "")}),
-        el("div",{class:"muted",style:{fontSize:"12px"},text:[p.admin ? "Owner" : p.invited ? "Joined by invite" : "Family", last ? "last watched " + last : "hasn't watched yet"].join(" · ")}))),
+        el("div",{class:"muted",style:{fontSize:"12px"},text:[p.admin ? "Owner" : p.invited ? "Joined by invite" : "Family", p.limits && p.limits.kids ? "🧸 Kids" : "", last ? "last watched " + last : "hasn't watched yet"].filter(Boolean).join(" · ")}))),
       el("div",{class:"adminnums"}, el("div",{}, el("b",{text:fmtHours(week)}), el("span",{class:"muted",text:" this week"})), el("div",{}, el("b",{text:fmtHours(total)}), el("span",{class:"muted",text:" total"})), el("div",{}, el("b",{text:String(list)}), el("span",{class:"muted",text:" on watchlist"})),
         top ? el("div",{class:"muted",style:{fontSize:"12px"},text:"Most watched: " + top.name}) : null),
       p.admin ? el("div",{class:"adminlim"}, adminPinCtl(p), p.pin ? null : el("div",{class:"muted",style:{fontSize:"12px",flexBasis:"100%"},text:"Set a PIN so others can't open your profile and the Addons page."})) :
-      el("div",{class:"adminlim"}, adminPinCtl(p), qsel, tog("noDownloads","No downloads"), tog("noAnime","Hide Anime"),
+      el("div",{class:"adminlim"}, adminPinCtl(p), qsel, tog("noDownloads","No downloads"), tog("noAnime","Hide Anime"), kidsCtl(p),
         el("div",{style:{display:"flex",gap:"6px"}},
           el("button",{class:"btn ghost sm",text:"Clear history",onclick:()=>{ if (!confirm(`Clear ${p.name}'s history and Continue watching? Their watchlist stays.`)) return;
             const lib = LS.raw.get(`p_${p.id}_library`, {}); for (const k of Object.keys(lib)) { if (lib[k].list) { delete lib[k].progress; delete lib[k].videoId; delete lib[k].watched; } else delete lib[k]; }
@@ -2587,6 +2755,6 @@ if (window.taeflix && window.taeflix.updates) window.taeflix.updates.onAvailable
   render();
 })();
 </script>
-<script src="web.js?v=202612210013"></script>
+<script src="web.js?v=202612210849"></script>
 </body>
 </html>
